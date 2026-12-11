@@ -1,5 +1,10 @@
 import { _each, isArray, deepClone, getUniqueIdentifierStr, getBidIdParameter, getWindowTop, getParentWindow } from '../src/utils.js';
 import { registerBidder } from '../src/adapters/bidderFactory.js';
+import { isActivityAllowed } from '../src/activities/rules.js';
+import { ACTIVITY_TRANSMIT_PAGE_DETAIL } from '../src/activities/activities.js';
+import { activityParams } from '../src/activities/activityParams.js';
+import { MODULE_TYPE_BIDDER } from '../src/activities/modules.js';
+import { getHomePage } from '../src/activities/redactor.js';
 
 /**
  * @typedef {import('../src/adapters/bidderFactory.js').BidRequest} BidRequest
@@ -10,6 +15,32 @@ import { registerBidder } from '../src/adapters/bidderFactory.js';
  */
 
 const BIDDER_CODE = 'bidglass';
+
+/**
+ * Bid Glass's referer: the page URL when Prebid runs in the top window, the frame's `document.referrer` when its
+ * parent is the top window, and null when it is nested deeper (the page cannot be verified there).
+ *
+ * @param {Window} win the window Prebid runs in
+ * @return {string|null}
+ */
+export function getBidGlassReferer(win = window) {
+  const top = getWindowTop(win);
+  return win === top ? win.location.href : getParentWindow(win) === top ? win.document.referrer : null;
+}
+
+/**
+ * The `ref` sent to Bid Glass: `getBidGlassReferer`, reduced to its home page when the publisher denies the
+ * `transmitPageDetail` activity to this bidder, the way core reduces `refererInfo`.
+ *
+ * @param {BidderRequest} [bidderRequest]
+ * @param {Window} win the window Prebid runs in
+ * @return {string|null}
+ */
+export function getReferer(bidderRequest, win = window) {
+  const ref = getBidGlassReferer(win);
+  const params = activityParams(MODULE_TYPE_BIDDER, bidderRequest?.bidderCode || BIDDER_CODE);
+  return isActivityAllowed(ACTIVITY_TRANSMIT_PAGE_DETAIL, params) ? ref : getHomePage(ref);
+}
 
 export const spec = {
   code: BIDDER_CODE,
@@ -50,9 +81,6 @@ export const spec = {
     */
 
     const imps = [];
-    const getReferer = function() {
-      return window === getWindowTop() ? window.location.href : getParentWindow(window) === getWindowTop() ? document.referrer : null;
-    };
     const getOrigins = function() {
       var ori = [window.location.protocol + '//' + window.location.hostname];
 
@@ -113,7 +141,7 @@ export const spec = {
     const bidReq = {
       reqId: getUniqueIdentifierStr(),
       imps: imps,
-      ref: getReferer(),
+      ref: getReferer(bidderRequest),
       ori: getOrigins(),
 
       // GDPR applies? numeric boolean
