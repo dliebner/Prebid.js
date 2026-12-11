@@ -12,15 +12,18 @@ import { registerBidder } from '../src/adapters/bidderFactory.js';
 const BIDDER_CODE = 'bidglass';
 
 /**
- * The `ref` sent to Bid Glass: the page URL when Prebid runs in the top window, the frame's `document.referrer` when
- * its parent is the top window, and null when it is nested deeper.
+ * The `ref` sent to Bid Glass, as prebid/Prebid.js#16486 computes it.
  *
  * @param {BidderRequest} [bidderRequest]
- * @param {Window} win the window Prebid runs in
  * @return {string|null}
  */
-export function getReferer(bidderRequest, win = window) {
-  return win === getWindowTop(win) ? win.location.href : getParentWindow(win) === getWindowTop(win) ? win.document.referrer : null;
+export function getReferer(bidderRequest) {
+  // preserves the previous value: this window's URL when Prebid runs in the top window, the top page's URL when it
+  // runs one frame below it, else null. You may prefer refererInfo.page || refererInfo.topmostLocation (the page).
+  const refererInfo = bidderRequest?.refererInfo;
+  if (refererInfo?.numIframes === 0) return refererInfo.frameLocation ?? null;
+  if (refererInfo?.numIframes === 1) return refererInfo.topmostLocation ?? null;
+  return null;
 }
 
 export const spec = {
