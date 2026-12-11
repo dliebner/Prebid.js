@@ -11,6 +11,18 @@ import { registerBidder } from '../src/adapters/bidderFactory.js';
 
 const BIDDER_CODE = 'bidglass';
 
+/**
+ * The `ref` sent to Bid Glass: the page URL when Prebid runs in the top window, the frame's `document.referrer` when
+ * its parent is the top window, and null when it is nested deeper.
+ *
+ * @param {BidderRequest} [bidderRequest]
+ * @param {Window} win the window Prebid runs in
+ * @return {string|null}
+ */
+export function getReferer(bidderRequest, win = window) {
+  return win === getWindowTop(win) ? win.location.href : getParentWindow(win) === getWindowTop(win) ? win.document.referrer : null;
+}
+
 export const spec = {
   code: BIDDER_CODE,
   aliases: ['bg'], // short code
@@ -50,9 +62,6 @@ export const spec = {
     */
 
     const imps = [];
-    const getReferer = function() {
-      return window === getWindowTop() ? window.location.href : getParentWindow(window) === getWindowTop() ? document.referrer : null;
-    };
     const getOrigins = function() {
       var ori = [window.location.protocol + '//' + window.location.hostname];
 
@@ -113,7 +122,7 @@ export const spec = {
     const bidReq = {
       reqId: getUniqueIdentifierStr(),
       imps: imps,
-      ref: getReferer(),
+      ref: getReferer(bidderRequest),
       ori: getOrigins(),
 
       // GDPR applies? numeric boolean
