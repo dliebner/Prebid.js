@@ -404,6 +404,7 @@ describe('redactor', () => {
             domain: 'example.com',
             ref: 'https://referrer.example/search?q=story',
             frameLocation: 'https://frame.example/ad?page=story',
+            frameReferrer: 'https://example.com/news/story?id=1',
             legacy: {
               reachedTop: true,
               isAmp: false,
@@ -430,6 +431,7 @@ describe('redactor', () => {
               page: home,
               ref: null,
               frameLocation: 'https://frame.example/',
+              frameReferrer: null,
               legacy: {
                 ...refererInfo().legacy,
                 stack: [home, null],

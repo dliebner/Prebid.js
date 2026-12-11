@@ -282,7 +282,7 @@ export function refererInfoTransmitRules(isAllowed = isActivityAllowed) {
     },
     {
       name: ACTIVITY_TRANSMIT_PAGE_DETAIL,
-      paths: ['ref'],
+      paths: ['ref', 'frameReferrer'],
       applies: appliesWhenActivityDenied(ACTIVITY_TRANSMIT_PAGE_DETAIL, isAllowed),
       get: () => null
     }

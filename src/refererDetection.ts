@@ -245,6 +245,10 @@ export function detectReferer(win) {
     try {
       frameLocation = win.location.href;
     } catch (e) {}
+    let frameReferrer: string;
+    try {
+      frameReferrer = win.document.referrer;
+    } catch (e) {}
 
     return {
       /**
@@ -290,6 +294,11 @@ export function detectReferer(win) {
        * It does not reflect the `pageUrl` setting.
        */
       frameLocation: frameLocation || null,
+      /**
+       * `document.referrer` of the window Prebid runs in ('' when the browser sent none), or null if it cannot be read.
+       * Only for adapters that need the referrer of Prebid's own frame; use `ref` for the page's referrer.
+       */
+      frameReferrer: frameReferrer ?? null,
       // TODO: the "legacy" refererInfo object is provided here, for now, to accommodate
       // adapters that decided to just send it verbatim to their backend.
       legacy: {

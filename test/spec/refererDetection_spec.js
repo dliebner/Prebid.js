@@ -433,6 +433,32 @@ describe('Referer detection', () => {
       expect(detectReferer(win)().frameLocation).to.be.null;
     });
   });
+
+  describe('frameReferrer', () => {
+    Object.entries({
+      'on the top window': [['https://example.com/some/page'], 'https://othersite.com/'],
+      'in a friendly iframe': [['https://example.com/some/page', 'https://example.com/other/page'], 'https://example.com/some/page'],
+      'in a cross-origin iframe': [['https://example.com/some/page', 'https://safe.frame/ad?x=1'], 'https://example.com/some/page'],
+      'two frames down': [['https://example.com/some/page', 'https://safe.frame/ad', 'https://safe.frame/inner'], 'https://safe.frame/ad'],
+    }).forEach(([t, [urls, frameReferrer]]) => {
+      it(`should be the own window's document.referrer, regardless of pageUrl, ${t}`, () => {
+        config.setConfig({ pageUrl: 'https://configured.example/page' });
+        expect(detectReferer(buildWindowTree(urls, 'https://othersite.com/'))().frameReferrer).to.equal(frameReferrer);
+      });
+    });
+
+    it('should keep an empty referrer as an empty string', () => {
+      const win = buildWindowTree(['https://example.com/some/page', 'https://safe.frame/ad']);
+      win.document.referrer = '';
+      expect(detectReferer(win)().frameReferrer).to.equal('');
+    });
+
+    it('should be null when the own window document cannot be read', () => {
+      const win = buildWindowTree(['https://example.com/some/page', 'https://safe.frame/ad']);
+      Object.defineProperty(win, 'document', { get() { throw new Error('denied'); } });
+      expect(detectReferer(win)().frameReferrer).to.be.null;
+    });
+  });
 });
 
 describe('ensureProtocol', () => {
