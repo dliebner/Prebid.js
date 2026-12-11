@@ -6,11 +6,10 @@ import {
   deepSetValue,
   mergeDeep
 } from '../src/utils.js';
-import {registerBidder} from '../src/adapters/bidderFactory.js';
-import {BANNER, VIDEO} from '../src/mediaTypes.js';
-import {Renderer} from '../src/Renderer.js';
-import {ortbConverter} from '../libraries/ortbConverter/converter.js';
-import {config} from '../src/config.js';
+import { registerBidder } from '../src/adapters/bidderFactory.js';
+import { BANNER, VIDEO } from '../src/mediaTypes.js';
+import { Renderer } from '../src/Renderer.js';
+import { ortbConverter } from '../libraries/ortbConverter/converter.js';
 
 /**
  * @typedef {import('../src/adapters/bidderFactory.js').BidRequest} BidRequest
@@ -20,6 +19,7 @@ import {config} from '../src/config.js';
  */
 
 const BIDDER_CODE = 'trustx';
+const GVLID = 1624;
 const BID_TTL = 360;
 const NET_REVENUE = false;
 const SUPPORTED_CURRENCY = 'USD';
@@ -30,6 +30,29 @@ const ortbAdapterConverter = ortbConverter({
   context: {
     netRevenue: NET_REVENUE,
     ttl: BID_TTL
+  },
+  overrides: {
+    imp: {
+      video(fillVideoImp, impression, bidRequest, context) {
+        if (containsVideoRequest(bidRequest)) {
+          const bidderVideoParams = Object.assign({}, bidRequest.params?.video);
+          delete bidderVideoParams.pos;
+          const videoParams = Object.assign(
+            {},
+            bidRequest.mediaTypes[VIDEO],
+            bidderVideoParams
+          );
+          bidRequest = {
+            ...bidRequest,
+            mediaTypes: {
+              ...bidRequest.mediaTypes,
+              [VIDEO]: videoParams
+            }
+          };
+        }
+        fillVideoImp(impression, bidRequest, context);
+      }
+    }
   },
   imp(buildImp, bidRequest, context) {
     const impression = buildImp(bidRequest, context);
@@ -44,7 +67,7 @@ const ortbAdapterConverter = ortbConverter({
         const floorInfo = bidRequest.getFloor({
           currency: SUPPORTED_CURRENCY,
           mediaType: curMediaType,
-          size: bidRequest.sizes ? bidRequest.sizes.map(([w, h]) => ({w, h})) : '*'
+          size: bidRequest.sizes ? bidRequest.sizes.map(([w, h]) => ({ w, h })) : '*'
         });
 
         if (floorInfo && typeof floorInfo === 'object' &&
@@ -119,7 +142,7 @@ const ortbAdapterConverter = ortbConverter({
     }
 
     // COPPA
-    if (config.getConfig('coppa') === true) {
+    if (bidderRequest.ortb2?.regs?.coppa === 1) {
       deepSetValue(requestObj, 'regs.coppa', 1);
     }
 
@@ -146,7 +169,7 @@ const ortbAdapterConverter = ortbConverter({
     return requestObj;
   },
   bidResponse(buildBidResponse, bid, context) {
-    const {bidRequest} = context;
+    const { bidRequest } = context;
     let responseMediaType;
 
     if (bid.mtype === 2) {
@@ -189,6 +212,7 @@ const ortbAdapterConverter = ortbConverter({
 
 export const spec = {
   code: BIDDER_CODE,
+  gvlid: GVLID,
   VERSION: ADAPTER_VERSION,
   supportedMediaTypes: [BANNER, VIDEO],
   ENDPOINT: 'https://ads.trustx.org/pbhb',
@@ -219,7 +243,7 @@ export const spec = {
     const requestData = ortbAdapterConverter.toORTB({
       bidRequests: validBidRequests,
       bidderRequest,
-      context: {contextMediaType: adType}
+      context: { contextMediaType: adType }
     });
 
     if (validBidRequests[0].params.test) {

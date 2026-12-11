@@ -5,6 +5,7 @@ import { ortbConverter } from '../libraries/ortbConverter/converter.js';
 import { getUserSyncs } from '../libraries/vizionikUtils/vizionikUtils.js';
 
 const BIDDER_CODE = 'vistars';
+const GVLID = 1433;
 const DEFAULT_ENDPOINT = 'ex-asr.vistarsagency.com';
 const SYNC_ENDPOINT = 'sync.vistarsagency.com';
 const ADOMAIN = 'vistarsagency.com';
@@ -33,6 +34,7 @@ const converter = ortbConverter({
 
 export const spec = {
   code: BIDDER_CODE,
+  gvlid: GVLID,
 
   isBidRequestValid: function(bid) {
     const valid = bid.params.source;
@@ -62,7 +64,7 @@ export const spec = {
       return [];
     }
 
-    const bids = converter.fromORTB({response: response.body, request: request.data}).bids;
+    const bids = converter.fromORTB({ response: response.body, request: request.data }).bids;
     bids.forEach((bid) => {
       bid.meta = bid.meta || {};
       bid.meta.advertiserDomains = bid.meta.advertiserDomains || [];
@@ -78,7 +80,7 @@ export const spec = {
 
   getUserSyncs: getUserSyncs(SYNC_ENDPOINT),
 
-  supportedMediaTypes: [ BANNER, VIDEO ]
-}
+  supportedMediaTypes: [BANNER, VIDEO]
+};
 
 registerBidder(spec);

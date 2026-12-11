@@ -1,8 +1,8 @@
 import { deepAccess, deepClone } from '../src/utils.js';
-import {registerBidder} from '../src/adapters/bidderFactory.js';
-import {BANNER, VIDEO, NATIVE} from '../src/mediaTypes.js';
-import {Renderer} from '../src/Renderer.js';
-import {OUTSTREAM} from '../src/video.js';
+import { registerBidder } from '../src/adapters/bidderFactory.js';
+import { BANNER, VIDEO, NATIVE } from '../src/mediaTypes.js';
+import { Renderer } from '../src/Renderer.js';
+import { OUTSTREAM } from '../src/video.js';
 import { convertOrtbRequestToProprietaryNative } from '../src/native.js';
 
 /**
@@ -12,12 +12,14 @@ import { convertOrtbRequestToProprietaryNative } from '../src/native.js';
  */
 
 const BIDDER_CODE = 'buzzoola';
+const ACP_ID = 3112; // Google Additional Consent provider ID
 const ENDPOINT = 'https://exchange.buzzoola.com/ssp/prebidjs';
 const RENDERER_SRC = 'https://tube.buzzoola.com/new/build/buzzlibrary.js';
 
 export const spec = {
   code: BIDDER_CODE,
-  aliases: ['buzzoolaAdapter'],
+  acpId: ACP_ID,
+  aliases: [{ code: 'buzzoolaAdapter', acpId: ACP_ID }],
   supportedMediaTypes: [BANNER, VIDEO, NATIVE],
 
   /**
@@ -46,7 +48,7 @@ export const spec = {
       url: ENDPOINT,
       method: 'POST',
       data: bidderRequest,
-    }
+    };
   },
 
   /**
@@ -55,7 +57,7 @@ export const spec = {
    * @param {ServerResponse} serverResponse A successful response from the server.
    * @return {Bid[]} An array of bids which were nested inside the server.
    */
-  interpretResponse: function ({body}, {data}) {
+  interpretResponse: function ({ body }, { data }) {
     const requestBids = {};
     let response;
 
@@ -84,7 +86,7 @@ export const spec = {
         });
 
         renderer.setRender(setOutstreamRenderer);
-        validBid.renderer = renderer
+        validBid.renderer = renderer;
       }
 
       return validBid;

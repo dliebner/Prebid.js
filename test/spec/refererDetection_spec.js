@@ -1,6 +1,19 @@
-import {cacheWithLocation, detectReferer, ensureProtocol, parseDomain} from 'src/refererDetection.js';
-import {config} from 'src/config.js';
-import {expect} from 'chai';
+/* eslint-disable prebid/no-window-top -- fake window trees */
+import {
+  cacheWithLocation,
+  detectReferer,
+  ensureProtocol,
+  getRefererInfo,
+  getUnredactedRefererInfo,
+  parseDomain
+} from 'src/refererDetection.js';
+import { registerActivityControl } from 'src/activities/rules.js';
+import { ACTIVITY_TRANSMIT_PAGE_DETAIL } from 'src/activities/activities.js';
+import { activityParams } from 'src/activities/activityParams.js';
+import { MODULE_TYPE_ANALYTICS } from 'src/activities/modules.js';
+import { getHomePage } from 'src/activities/redactor.js';
+import { config } from 'src/config.js';
+import { expect } from 'chai';
 
 import { buildWindowTree } from '../helpers/refererDetectionHelper.js';
 
@@ -48,7 +61,7 @@ describe('Referer detection', () => {
       });
 
       it('Should set page and canonical to pageUrl value set in config if present, even if canonical url is also present in head', () => {
-        config.setConfig({'pageUrl': 'https://www.set-from-config.com/path'});
+        config.setConfig({ 'pageUrl': 'https://www.set-from-config.com/path' });
         const testWindow = buildWindowTree(['https://example.com/some/page'], 'https://othersite.com/', 'https://example.com/canonical/page');
         const result = detectReferer(testWindow)();
 
@@ -67,7 +80,7 @@ describe('Referer detection', () => {
       });
 
       it('Should set page with query params if canonical url is present without query params but the current page does have them', () => {
-        config.setConfig({'pageUrl': 'https://www.set-from-config.com/path'});
+        config.setConfig({ 'pageUrl': 'https://www.set-from-config.com/path' });
         const testWindow = buildWindowTree(['https://example.com/some/page?query1=123&query2=456'], 'https://othersite.com/', 'https://example.com/canonical/page');
         const result = detectReferer(testWindow)();
 
@@ -132,7 +145,7 @@ describe('Referer detection', () => {
       });
 
       it('Should override canonical URL (and page) with config pageUrl', () => {
-        config.setConfig({'pageUrl': 'https://testurl.com'});
+        config.setConfig({ 'pageUrl': 'https://testurl.com' });
 
         const testWindow = buildWindowTree(['https://example.com/some/page', 'https://example.com/other/page', 'https://example.com/third/page'], 'https://othersite.com/', 'https://example.com/canonical/page');
         const result = detectReferer(testWindow)();
@@ -399,6 +412,27 @@ describe('Referer detection', () => {
       });
     });
   });
+
+  describe('frameLocation', () => {
+    Object.entries({
+      'on the top window': [['https://example.com/some/page'], 'https://example.com/some/page'],
+      'in a friendly iframe': [['https://example.com/some/page', 'https://example.com/other/page'], 'https://example.com/other/page'],
+      'in a cross-origin iframe': [['https://example.com/some/page', 'https://safe.frame/ad?x=1'], 'https://safe.frame/ad?x=1'],
+    }).forEach(([t, [urls, frameLocation]]) => {
+      it(`should be the own window's location, regardless of pageUrl, ${t}`, () => {
+        config.setConfig({ pageUrl: 'https://configured.example/page' });
+        const result = detectReferer(buildWindowTree(urls, 'https://othersite.com/'))();
+        expect(result.page).to.equal('https://configured.example/page');
+        expect(result.frameLocation).to.equal(frameLocation);
+      });
+    });
+
+    it('should be null when the own window location cannot be read', () => {
+      const win = buildWindowTree(['https://example.com/some/page']);
+      Object.defineProperty(win, 'location', { get() { throw new Error('denied'); } });
+      expect(detectReferer(win)().frameLocation).to.be.null;
+    });
+  });
 });
 
 describe('ensureProtocol', () => {
@@ -449,7 +483,7 @@ describe('ensureProtocol', () => {
             url: 'example.com/page',
             expect: `${protocol}//example.com/page`
           }
-        }).forEach(([t, {url, expect: expected}]) => {
+        }).forEach(([t, { url, expect: expected }]) => {
           it(`should handle URLs with ${t} protocols`, () => {
             expect(ensureProtocol(url, win)).to.equal(expected);
           });
@@ -480,8 +514,8 @@ describe('parseDomain', () => {
     'without.www.example.com': 'without.www.example.com'
   }).forEach(([input, expected]) => {
     it('should remove leading www if requested', () => {
-      expect(parseDomain(input, {noLeadingWww: true})).to.equal(expected);
-    })
+      expect(parseDomain(input, { noLeadingWww: true })).to.equal(expected);
+    });
   });
   Object.entries({
     'example.com:443': 'example.com',
@@ -489,9 +523,9 @@ describe('parseDomain', () => {
     'http://sub.example.com:8443': 'sub.example.com'
   }).forEach(([input, expected]) => {
     it('should remove port if requested', () => {
-      expect(parseDomain(input, {noPort: true})).to.equal(expected);
-    })
-  })
+      expect(parseDomain(input, { noPort: true })).to.equal(expected);
+    });
+  });
 });
 
 describe('cacheWithLocation', () => {
@@ -505,14 +539,14 @@ describe('cacheWithLocation', () => {
       document: {
         querySelector: sinon.stub()
       }
-    }
+    };
   });
 
   describe('when window is not on top', () => {
     beforeEach(() => {
       win.top = {};
       cached = cacheWithLocation(fn, win);
-    })
+    });
 
     it('should not cache', () => {
       win.top = {};
@@ -520,17 +554,17 @@ describe('cacheWithLocation', () => {
       expect(cached()).to.eql(RESULT);
       expect(fn.callCount).to.eql(2);
     });
-  })
+  });
 
   describe('when window is on top', () => {
     beforeEach(() => {
       win.top = win;
       cached = cacheWithLocation(fn, win);
-    })
+    });
 
     it('should not cache when canonical URL changes', () => {
       let canonical = 'foo';
-      win.document.querySelector.callsFake(() => ({href: canonical}));
+      win.document.querySelector.callsFake(() => ({ href: canonical }));
       cached();
       expect(cached()).to.eql(RESULT);
       canonical = 'bar';
@@ -545,6 +579,53 @@ describe('cacheWithLocation', () => {
       win.location.href = 'bar';
       expect(cached()).to.eql(RESULT);
       expect(fn.callCount).to.eql(2);
-    })
+    });
   });
-})
+});
+
+describe('getRefererInfo', () => {
+  let params, unregister;
+  beforeEach(() => {
+    params = activityParams(MODULE_TYPE_ANALYTICS, 'someAnalytics');
+  });
+  afterEach(() => {
+    unregister?.();
+    unregister = undefined;
+  });
+
+  function denyPageDetail(componentName) {
+    unregister = registerActivityControl(ACTIVITY_TRANSMIT_PAGE_DETAIL, 'test', (p) => {
+      if (p.componentName === componentName) return { allow: false };
+    });
+  }
+
+  it('throws without activity params', () => {
+    // eslint-disable-next-line prebid/referer-info-params
+    expect(() => getRefererInfo()).to.throw(/activity params/);
+  });
+
+  it('returns the referer info as is when transmitPageDetail is allowed', () => {
+    expect(getRefererInfo(params)).to.eql(getUnredactedRefererInfo());
+  });
+
+  it('returns a copy', () => {
+    const refererInfo = getRefererInfo(params);
+    expect(refererInfo).to.not.equal(getUnredactedRefererInfo());
+    refererInfo.page = 'https://changed.example/';
+    expect(getUnredactedRefererInfo().page).to.not.equal('https://changed.example/');
+  });
+
+  it('reduces the page when transmitPageDetail is denied for the component', () => {
+    denyPageDetail('someAnalytics');
+    const unredacted = getUnredactedRefererInfo();
+    const refererInfo = getRefererInfo(params);
+    expect(refererInfo.page).to.equal(getHomePage(unredacted.page));
+    expect(refererInfo.ref).to.equal(null);
+    expect(refererInfo.domain).to.equal(unredacted.domain);
+  });
+
+  it('does not reduce the page for other components', () => {
+    denyPageDetail('otherAnalytics');
+    expect(getRefererInfo(params)).to.eql(getUnredactedRefererInfo());
+  });
+});

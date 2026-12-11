@@ -2,7 +2,7 @@ import { assert, expect } from 'chai';
 import { BANNER } from 'src/mediaTypes.js';
 import { config } from 'src/config.js';
 import { spec } from 'modules/advertisingBidAdapter.js';
-import * as utils from 'src/utils.js';
+import 'src/utils.js';
 
 describe('advertisingBidAdapter ', function () {
   describe('isBidRequestValid', function () {
@@ -325,6 +325,8 @@ describe('advertisingBidAdapter ', function () {
       expect(req.data).to.exist.and.to.be.an('object');
       expect(req.data.id).to.equal('xyz123');
       expect(req.data.imp).to.eql([expectedDataImp1]);
+      expect(req.options?.contentType).to.be.undefined;
+      expect(req.options.withCredentials).to.equal(true);
 
       // video test
       const reqVideo = spec.buildRequests([validBidRequestVideo], bidderRequestVideo);
@@ -700,7 +702,7 @@ describe('advertisingBidAdapter ', function () {
         mediaTypes: {
           video: {
             context: 'instream',
-            playerSize: [[ 640, 480 ]],
+            playerSize: [[640, 480]],
             startdelay: 1,
             linearity: 1,
             plcmt: 1,
@@ -709,7 +711,7 @@ describe('advertisingBidAdapter ', function () {
         },
         adUnitCode: 'video1',
         transactionId: '93e5def8-29aa-4fe8-bd3a-0298c39f189a',
-        sizes: [[ 640, 480 ]],
+        sizes: [[640, 480]],
         bidId: '2624fabbb078e8',
         bidderRequestId: '117954d20d7c9c',
         auctionId: 'defd525f-4f1e-4416-a4cb-ae53be90e706',
@@ -1001,7 +1003,6 @@ describe('advertisingBidAdapter ', function () {
       },
       method: 'POST',
       options: {
-        contentType: 'application/json',
         withCredentials: true
       },
       url: 'https://prebid.technoratimedia.com/openrtb/bids/prebid?src=prebid_prebid_3.27.0-pre'
@@ -1035,7 +1036,6 @@ describe('advertisingBidAdapter ', function () {
         },
         method: 'POST',
         options: {
-          contentType: 'application/json',
           withCredentials: true
         },
         url: 'https://prebid.technoratimedia.com/openrtb/bids/prebid?src=prebid_prebid_3.27.0-pre'
@@ -1205,7 +1205,6 @@ describe('advertisingBidAdapter ', function () {
         },
         method: 'POST',
         options: {
-          contentType: 'application/json',
           withCredentials: true
         },
         url: 'https://prebid.technoratimedia.com/openrtb/bids/prebid?src=prebid_prebid_3.27.0-pre'
@@ -1271,7 +1270,6 @@ describe('advertisingBidAdapter ', function () {
         },
         method: 'POST',
         options: {
-          contentType: 'application/json',
           withCredentials: true
         },
         url: 'https://prebid.technoratimedia.com/openrtb/bids/prebid?src=prebid_prebid_3.27.0-pre'

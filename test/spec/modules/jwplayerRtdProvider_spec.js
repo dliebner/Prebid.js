@@ -15,14 +15,19 @@ import {
   getPlayer,
   jwplayerSubmodule
 } from 'modules/jwplayerRtdProvider.js';
-import {server} from 'test/mocks/xhr.js';
-import {deepClone} from '../../../src/utils.js';
+import { server } from 'test/mocks/xhr.js';
+import { deepClone } from '../../../src/utils.js';
+import { config } from '../../../src/config.js';
+import adapterManager from '../../../src/adapterManager.js';
+import { registerActivityControl } from '../../../src/activities/rules.js';
+import { ACTIVITY_TRANSMIT_PAGE_DETAIL } from '../../../src/activities/activities.js';
+import 'modules/prebidServerBidAdapter/index.js';
 
 describe('jwplayerRtdProvider', function() {
   const testIdForSuccess = 'test_id_for_success';
   const testIdForFailure = 'test_id_for_failure';
   const validSegments = ['test_seg_1', 'test_seg_2'];
-  const responseHeader = {'Content-Type': 'application/json'};
+  const responseHeader = { 'Content-Type': 'application/json' };
 
   describe('Fetch targeting for mediaID tests', function () {
     let request;
@@ -108,7 +113,7 @@ describe('jwplayerRtdProvider', function() {
     describe('Fetch fails', function () {
       beforeEach(function () {
         fetchTargetingForMediaId(testIdForFailure);
-        request = server.requests[0]
+        request = server.requests[0];
       });
 
       it('should not write to cache when response is malformed', function() {
@@ -366,12 +371,10 @@ describe('jwplayerRtdProvider', function() {
         id: contentIdForSuccess
       }
     };
-    let bidRequestSpy;
+
     let clock;
 
     beforeEach(function () {
-      bidRequestSpy = sinon.spy();
-
       clock = sinon.useFakeTimers();
     });
 
@@ -527,7 +530,7 @@ describe('jwplayerRtdProvider', function() {
         bids
       };
 
-      const ortb2Fragments = {global: {}};
+      const ortb2Fragments = { global: {} };
       enrichAdUnits([adUnit], ortb2Fragments);
       const bid1 = bids[0];
       const bid2 = bids[1];
@@ -597,13 +600,13 @@ describe('jwplayerRtdProvider', function() {
               id: 'randomContentId',
               data: [{
                 name: 'random',
-                segment: [{id: 'random'}]
+                segment: [{ id: 'random' }]
               }, {
                 name: 'jwplayer.com',
-                segment: [{id: 'randomJwPlayer'}]
+                segment: [{ id: 'randomJwPlayer' }]
               }, {
                 name: 'random2',
-                segment: [{id: 'random2'}]
+                segment: [{ id: 'random2' }]
               }]
             }
           }
@@ -637,11 +640,11 @@ describe('jwplayerRtdProvider', function() {
 
       const randomDatum = data[0];
       expect(randomDatum).to.have.property('name', 'random');
-      expect(randomDatum.segment).to.deep.equal([{id: 'random'}]);
+      expect(randomDatum.segment).to.deep.equal([{ id: 'random' }]);
 
       const randomDatum2 = data[1];
       expect(randomDatum2).to.have.property('name', 'random2');
-      expect(randomDatum2.segment).to.deep.equal([{id: 'random2'}]);
+      expect(randomDatum2.segment).to.deep.equal([{ id: 'random2' }]);
 
       const jwplayerDatum = data[2];
       expect(jwplayerDatum).to.have.property('name', 'jwplayer.com');
@@ -720,7 +723,7 @@ describe('jwplayerRtdProvider', function() {
     it('should return undefined when Publisher Params are absent', function () {
       const targeting = extractPublisherParams({}, null);
       expect(targeting).to.be.undefined;
-    })
+    });
   });
 
   describe('Get content id', function() {
@@ -831,14 +834,14 @@ describe('jwplayerRtdProvider', function() {
             id: 'appId'
           }
         }
-      }
+      };
       const copy = deepClone(ortb2);
       addOrtbSiteContent(copy);
       expect(copy).to.eql(ortb2);
     });
 
     it('should create a structure compliant with the oRTB 2 spec', function() {
-      const ortb2 = {}
+      const ortb2 = {};
       const expectedId = 'expectedId';
       const expectedUrl = 'expectedUrl';
       const expectedTitle = 'expectedTitle';
@@ -1531,10 +1534,10 @@ describe('jwplayerRtdProvider', function() {
   });
 
   describe('Add Targeting to Bid', function () {
-    const targeting = {foo: 'bar'};
+    const targeting = { foo: 'bar' };
 
     it('creates realTimeData when absent from Bid', function () {
-      const targeting = {foo: 'bar'};
+      const targeting = { foo: 'bar' };
       const bid = {};
       addTargetingToBid(bid, targeting);
       expect(bid).to.have.property('rtd');
@@ -1792,7 +1795,6 @@ describe('jwplayerRtdProvider', function() {
       });
 
       it('excludes segments when absent', function () {
-        const adUnitCode = 'test_ad_unit';
         const bid = {};
         const adUnit = {
           ortb2Imp: {
@@ -1804,7 +1806,7 @@ describe('jwplayerRtdProvider', function() {
               }
             }
           },
-          bids: [ bid ]
+          bids: [bid]
         };
         const expectedContentId = 'jw_' + adUnit.ortb2Imp.ext.data.jwTargeting.mediaID;
         const expectedTargeting = {
@@ -1813,7 +1815,7 @@ describe('jwplayerRtdProvider', function() {
           }
         };
 
-        jwplayerSubmodule.getBidRequestData({ adUnits: [ adUnit ] }, bidRequestSpy);
+        jwplayerSubmodule.getBidRequestData({ adUnits: [adUnit] }, bidRequestSpy);
         expect(bidRequestSpy.calledOnce).to.be.true;
         expect(bid.rtd.jwplayer.targeting).to.not.have.property('segments');
         expect(bid.rtd.jwplayer.targeting).to.not.have.property('segments');
@@ -1828,11 +1830,11 @@ describe('jwplayerRtdProvider', function() {
         const adUnitWithMediaId = {
           code: adUnitCode,
           mediaID: testIdForSuccess,
-          bids: [ bid1 ]
+          bids: [bid1]
         };
         const adUnitEmpty = {
           code: 'test_ad_unit_empty',
-          bids: [ bid2 ]
+          bids: [bid2]
         };
 
         const adUnitEmptyfpd = {
@@ -1842,7 +1844,7 @@ describe('jwplayerRtdProvider', function() {
               id: 'sthg'
             }
           },
-          bids: [ bid3 ]
+          bids: [bid3]
         };
 
         jwplayerSubmodule.getBidRequestData({ adUnits: [adUnitWithMediaId, adUnitEmpty, adUnitEmptyfpd] }, bidRequestSpy);
@@ -1850,6 +1852,131 @@ describe('jwplayerRtdProvider', function() {
         expect(bid1).to.not.have.property('rtd');
         expect(bid2).to.not.have.property('rtd');
         expect(bid3).to.not.have.property('rtd');
+      });
+    });
+  });
+
+  describe('when transmitPageDetail is denied (pageDetail)', function () {
+    const VIDEO = { video: { context: 'instream', playerSize: [640, 480] } };
+    const TARGETING = { segments: ['s1'], content: { id: 'jw_abc' } };
+
+    function adUnit(code, mediaTypes, bidders) {
+      return {
+        code,
+        transactionId: code,
+        mediaTypes,
+        ortb2Imp: { ext: { data: { jwTargeting: { mediaID: 'abc', playerDivId: 'p' } } } },
+        bids: bidders.map(bidder => ({ bidder, params: {}, rtd: { jwplayer: { targeting: TARGETING }, other: { a: 1 } } }))
+      };
+    }
+
+    function fragments() {
+      return { global: { site: { page: 'https://example.com/story', ext: { data: { jwTargeting: { mediaID: 'abc', playerID: 'x' } } } } }, bidder: {} };
+    }
+
+    function requests(adUnits, ortb2Fragments = fragments()) {
+      return adapterManager.makeBidRequests(adUnits, 123, 'auction-id', 1000, [], ortb2Fragments);
+    }
+
+    function byBidder(reqs) {
+      return Object.fromEntries(reqs.map(req => [`${req.bidderCode}:${req.src}`, req]));
+    }
+
+    let unreg;
+    beforeEach(() => {
+      adapterManager.bidderRegistry.jwClientA = { callBids: sinon.stub() };
+      adapterManager.bidderRegistry.jwClientB = { callBids: sinon.stub() };
+      // deny to jwClientA only, as an `allowActivities` rule would
+      unreg = registerActivityControl(ACTIVITY_TRANSMIT_PAGE_DETAIL, 'test', ({ componentName }) => {
+        if (componentName === 'jwClientA') return { allow: false };
+      });
+    });
+
+    afterEach(() => {
+      unreg();
+      delete adapterManager.bidderRegistry.jwClientA;
+      delete adapterManager.bidderRegistry.jwClientB;
+      config.setConfig({ s2sConfig: { enabled: false } });
+      config.resetConfig();
+    });
+
+    it('removes the targeting and the media ids from the requests of bidders it is denied to', function () {
+      const units = [adUnit('video', VIDEO, ['jwClientA', 'jwClientB'])];
+      const reqs = byBidder(requests(units));
+      const reduced = reqs['jwClientA:client'];
+      reduced.bids.forEach(bid => {
+        expect(bid.rtd).to.eql({ jwplayer: {}, other: { a: 1 } });
+        expect(bid.ortb2Imp.ext.data.jwTargeting).to.eql({ playerDivId: 'p' });
+      });
+      expect(reduced.ortb2.site.ext.data.jwTargeting).to.eql({ playerID: 'x' });
+
+      const full = reqs['jwClientB:client'];
+      expect(full.bids[0].rtd.jwplayer.targeting).to.eql(TARGETING);
+      expect(full.bids[0].ortb2Imp.ext.data.jwTargeting.mediaID).to.equal('abc');
+      expect(full.ortb2.site.ext.data.jwTargeting.mediaID).to.equal('abc');
+
+      // the ad units are not modified
+      expect(units[0].ortb2Imp.ext.data.jwTargeting.mediaID).to.equal('abc');
+      expect(units[0].bids[0].rtd.jwplayer.targeting).to.eql(TARGETING);
+    });
+
+    describe('with Prebid Server', function () {
+      beforeEach(() => {
+        config.setConfig({
+          s2sConfig: {
+            accountId: '1',
+            enabled: true,
+            adapter: 'prebidServer',
+            bidders: ['jwServer'],
+            endpoint: { p1Consent: 'https://pbs.example/auction', noP1Consent: 'https://pbs.example/auction' }
+          }
+        });
+      });
+
+      function sendToPbs() {
+        // banner too: without the VIDEO feature, PBS sends nothing for a video-only unit
+        const units = [adUnit('video', { ...VIDEO, banner: { sizes: [[300, 250]] } }, ['jwServer'])];
+        // a bidder-level ortb2Imp override, sent to PBS as imp.ext.prebid.imp.<bidder>
+        units[0].bids[0].ortb2Imp = { ext: { data: { jwTargeting: { mediaID: 'bidder-level' } } } };
+        const ortb2Fragments = fragments();
+        const reqs = requests(units, ortb2Fragments);
+        adapterManager.callBids(units, reqs, sinon.stub(), sinon.stub(), { request: sinon.stub(), done: sinon.stub() }, 1000, sinon.stub(), ortb2Fragments);
+        expect(ortb2Fragments).to.eql(fragments());
+        return JSON.parse(server.requests.find(req => req.url.startsWith('https://pbs.example/')).requestBody);
+      }
+
+      it('removes the media ids from the request to PBS when denied to it', function () {
+        unreg();
+        unreg = registerActivityControl(ACTIVITY_TRANSMIT_PAGE_DETAIL, 'test', () => ({ allow: false }));
+        const payload = sendToPbs();
+        expect(payload.site.ext.data.jwTargeting).to.eql({ playerID: 'x' });
+        expect(payload.imp[0].ext.data.jwTargeting).to.eql({ playerDivId: 'p' });
+        expect(payload.imp[0].ext.prebid.imp?.jwServer?.ext?.data?.jwTargeting?.mediaID).to.not.exist;
+      });
+
+      it('removes the media ids, including bidder-level ones, when denied only to PBS', function () {
+        unreg();
+        unreg = registerActivityControl(ACTIVITY_TRANSMIT_PAGE_DETAIL, 'test', ({ component }) =>
+          component === 'prebid.pbsBidAdapter' ? { allow: false } : undefined);
+        const payload = sendToPbs();
+        expect(payload.site.ext.data.jwTargeting).to.eql({ playerID: 'x' });
+        expect(payload.imp[0].ext.data.jwTargeting).to.eql({ playerDivId: 'p' });
+        expect(payload.imp[0].ext.prebid.imp?.jwServer?.ext?.data?.jwTargeting?.mediaID).to.not.exist;
+      });
+
+      it('removes the bidder-level media id when denied only to that bidder', function () {
+        unreg();
+        unreg = registerActivityControl(ACTIVITY_TRANSMIT_PAGE_DETAIL, 'test', ({ componentName }) =>
+          componentName === 'jwServer' ? { allow: false } : undefined);
+        const payload = sendToPbs();
+        expect(payload.imp[0].ext.prebid.imp?.jwServer?.ext?.data?.jwTargeting?.mediaID).to.not.exist;
+      });
+
+      it('keeps them when allowed', function () {
+        const payload = sendToPbs();
+        expect(payload.site.ext.data.jwTargeting.mediaID).to.equal('abc');
+        expect(payload.imp[0].ext.data.jwTargeting.mediaID).to.equal('abc');
+        expect(payload.imp[0].ext.prebid.imp.jwServer.ext.data.jwTargeting.mediaID).to.equal('bidder-level');
       });
     });
   });

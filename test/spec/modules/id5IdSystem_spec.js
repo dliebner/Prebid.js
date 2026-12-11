@@ -7,18 +7,18 @@ import {
   setSubmoduleRegistry,
   startAuctionHook
 } from '../../../modules/userId/index.ts';
-import {config} from '../../../src/config.js';
+import { config } from '../../../src/config.js';
 import * as events from '../../../src/events.js';
-import {EVENTS} from '../../../src/constants.js';
+import { EVENTS } from '../../../src/constants.js';
 import * as utils from '../../../src/utils.js';
-import {deepClone} from '../../../src/utils.js';
+import { deepClone } from '../../../src/utils.js';
 import '../../../src/prebid.js';
-import {hook} from '../../../src/hook.js';
-import {mockGdprConsent} from '../../helpers/consentData.js';
-import {server} from '../../mocks/xhr.js';
-import {expect} from 'chai';
-import {PbPromise} from '../../../src/utils/promise.js';
-import {createEidsArray} from '../../../modules/userId/eids.js';
+import { hook } from '../../../src/hook.js';
+import { mockGdprConsent } from '../../helpers/consentData.js';
+import { server } from '../../mocks/xhr.js';
+import { expect } from 'chai';
+import { PbPromise } from '../../../src/utils/promise.js';
+import { createEidsArray } from '../../../modules/userId/eids.js';
 
 describe('ID5 ID System', function () {
   let logInfoStub;
@@ -33,13 +33,14 @@ describe('ID5 ID System', function () {
   const TRUE_LINK_SOURCE = 'true-link-id5-sync.com';
   const ID5_TEST_PARTNER_ID = 173;
   const ID5_ENDPOINT = `https://id5-sync.com/g/v2/${ID5_TEST_PARTNER_ID}.json`;
-  const ID5_API_CONFIG_URL = `https://id5-sync.com/api/config/prebid`;
+  const ID5_API_CONFIG_URL = `https://prebid.id5-tech.io/v1/config`;
   const ID5_EXTENSIONS_ENDPOINT = 'https://extensions.id5-sync.com/test';
   const ID5_API_CONFIG = {
     fetchCall: {
       url: ID5_ENDPOINT
     }
   };
+  const ID5_BOUNCE_ENDPOINT = 'https://id5-sync.com/bounce';
   const ID5_STORED_ID = 'storedid5id';
   const ID5_STORED_SIGNATURE = '123456';
   const ID5_STORED_LINK_TYPE = 1;
@@ -199,9 +200,9 @@ describe('ID5 ID System', function () {
   function getAdUnitMock(code = 'adUnit-code') {
     return {
       code,
-      mediaTypes: {banner: {}, native: {}},
+      mediaTypes: { banner: {}, native: {} },
       sizes: [[300, 200], [300, 600]],
-      bids: [{bidder: 'sampleBidder', params: {placementId: 'banner-only-bidder'}}]
+      bids: [{ bidder: 'sampleBidder', params: { placementId: 'banner-only-bidder' } }]
     };
   }
 
@@ -253,7 +254,7 @@ describe('ID5 ID System', function () {
       const configRequest = await this.expectFirstRequest();
       expect(configRequest.url).is.eq(ID5_API_CONFIG_URL);
       expect(configRequest.method).is.eq('POST');
-      expect(configRequest.withCredentials).is.eq(true);
+      expect(configRequest.withCredentials).is.eq(false);
       return configRequest;
     }
 
@@ -391,30 +392,30 @@ describe('ID5 ID System', function () {
       expect(id5System.id5IdSubmodule.getId({})).is.eq(undefined);
 
       // valid params, invalid id5System.storage
-      expect(id5System.id5IdSubmodule.getId({params: {partner: 123}})).to.be.eq(undefined);
-      expect(id5System.id5IdSubmodule.getId({params: {partner: 123}, storage: {}})).to.be.eq(undefined);
-      expect(id5System.id5IdSubmodule.getId({params: {partner: 123}, storage: {name: ''}})).to.be.eq(undefined);
-      expect(id5System.id5IdSubmodule.getId({params: {partner: 123}, storage: {type: ''}})).to.be.eq(undefined);
+      expect(id5System.id5IdSubmodule.getId({ params: { partner: 123 } })).to.be.eq(undefined);
+      expect(id5System.id5IdSubmodule.getId({ params: { partner: 123 }, storage: {} })).to.be.eq(undefined);
+      expect(id5System.id5IdSubmodule.getId({ params: { partner: 123 }, storage: { name: '' } })).to.be.eq(undefined);
+      expect(id5System.id5IdSubmodule.getId({ params: { partner: 123 }, storage: { type: '' } })).to.be.eq(undefined);
 
       // valid id5System.storage, invalid params
-      expect(id5System.id5IdSubmodule.getId({storage: {name: 'name', type: 'html5'}})).to.be.eq(undefined);
-      expect(id5System.id5IdSubmodule.getId({storage: {name: 'name', type: 'html5'}, params: {}})).to.be.eq(undefined);
+      expect(id5System.id5IdSubmodule.getId({ storage: { name: 'name', type: 'html5' } })).to.be.eq(undefined);
+      expect(id5System.id5IdSubmodule.getId({ storage: { name: 'name', type: 'html5' }, params: {} })).to.be.eq(undefined);
       expect(id5System.id5IdSubmodule.getId({
-        storage: {name: 'name', type: 'html5'},
-        params: {partner: 'abc'}
+        storage: { name: 'name', type: 'html5' },
+        params: { partner: 'abc' }
       })).to.be.eq(undefined);
     });
 
     it('should warn with non-recommended id5System.storage params', function () {
       const logWarnStub = sinon.stub(utils, 'logWarn');
 
-      id5System.id5IdSubmodule.getId({storage: {name: 'name', type: 'html5'}, params: {partner: 123}});
+      id5System.id5IdSubmodule.getId({ storage: { name: 'name', type: 'html5' }, params: { partner: 123 } });
       expect(logWarnStub.calledOnce).to.be.true;
       logWarnStub.restore();
 
       id5System.id5IdSubmodule.getId({
-        storage: {name: id5System.ID5_STORAGE_NAME, type: 'cookie'},
-        params: {partner: 123}
+        storage: { name: id5System.ID5_STORAGE_NAME, type: 'cookie' },
+        params: { partner: 123 }
       });
       expect(logWarnStub.calledOnce).to.be.true;
       logWarnStub.restore();
@@ -423,14 +424,14 @@ describe('ID5 ID System', function () {
 
   describe('Check for valid consent', function () {
     const dataConsentVals = [
-      [{purpose: {consents: {1: false}}}, {vendor: {consents: {131: true}}}, ' no purpose consent'],
-      [{purpose: {consents: {1: true}}}, {vendor: {consents: {131: false}}}, ' no vendor consent'],
-      [{purpose: {consents: {1: false}}}, {vendor: {consents: {131: false}}}, ' no purpose and vendor consent'],
-      [{purpose: {consents: undefined}}, {vendor: {consents: {131: true}}}, ' undefined purpose consent'],
-      [{purpose: {consents: {1: false}}}, {vendor: {consents: undefined}}], ' undefined vendor consent',
-      [undefined, {vendor: {consents: {131: true}}}, ' undefined purpose'],
-      [{purpose: {consents: {1: true}}}, {vendor: undefined}, ' undefined vendor'],
-      [{purpose: {consents: {1: true}}}, {vendor: {consents: {31: true}}}, ' incorrect vendor consent']
+      [{ purpose: { consents: { 1: false } } }, { vendor: { consents: { 131: true } } }, ' no purpose consent'],
+      [{ purpose: { consents: { 1: true } } }, { vendor: { consents: { 131: false } } }, ' no vendor consent'],
+      [{ purpose: { consents: { 1: false } } }, { vendor: { consents: { 131: false } } }, ' no purpose and vendor consent'],
+      [{ purpose: { consents: undefined } }, { vendor: { consents: { 131: true } } }, ' undefined purpose consent'],
+      [{ purpose: { consents: { 1: false } } }, { vendor: { consents: undefined } }], ' undefined vendor consent',
+      [undefined, { vendor: { consents: { 131: true } } }, ' undefined purpose'],
+      [{ purpose: { consents: { 1: true } } }, { vendor: undefined }, ' undefined vendor'],
+      [{ purpose: { consents: { 1: true } } }, { vendor: { consents: { 31: true } } }, ' incorrect vendor consent']
     ];
 
     dataConsentVals.forEach(function ([purposeConsent, vendorConsent, caseName]) {
@@ -442,10 +443,10 @@ describe('ID5 ID System', function () {
             purposeConsent, vendorConsent
           }
         };
-        expect(id5System.id5IdSubmodule.getId(config, {gdpr: dataConsent})).is.eq(undefined);
+        expect(id5System.id5IdSubmodule.getId(config, { gdpr: dataConsent })).is.eq(undefined);
 
         const cacheIdObject = 'cacheIdObject';
-        expect(id5System.id5IdSubmodule.extendId(config, {gdpr: dataConsent}, cacheIdObject)).is.eql({id: cacheIdObject});
+        expect(id5System.id5IdSubmodule.extendId(config, { gdpr: dataConsent }, cacheIdObject)).is.eql({ id: cacheIdObject });
       });
     });
   });
@@ -459,6 +460,47 @@ describe('ID5 ID System', function () {
 
     afterEach(function () {
       gppStub?.restore();
+    });
+
+    it('should redact the identifying config fields and keep the rest', async function () {
+      const xhrServerMock = new XhrServerMock(server);
+      const config = getId5FetchConfig();
+      config.params.pd = 'some-partner-data';
+      config.params.provider = 'some-provider';
+      config.value = { id5id: { uid: 'some-id' } };
+
+      const submoduleResponsePromise = callSubmoduleGetId(config, undefined, undefined);
+
+      const configRequest = await xhrServerMock.expectConfigRequest();
+      const requestBody = JSON.parse(configRequest.requestBody);
+
+      expect(requestBody.params.pd).is.eq('__ID5_REDACTED__');
+      expect(requestBody.value).is.eq('__ID5_REDACTED__');
+      expect(requestBody.params.provider).is.eq('some-provider');
+      expect(requestBody.params.partner).is.eq(ID5_TEST_PARTNER_ID);
+      expect(requestBody.storage).is.deep.eq(config.storage);
+
+      expect(config.params.pd).is.eq('some-partner-data');
+      const fetchRequest = await xhrServerMock.respondWithConfigAndExpectNext(configRequest);
+      expect(JSON.parse(fetchRequest.requestBody).pd).is.eq('some-partner-data');
+
+      fetchRequest.respond(200, responseHeader, JSON.stringify(ID5_JSON_RESPONSE));
+      await submoduleResponsePromise;
+    });
+
+    it('should not redact an empty pd', async function () {
+      const xhrServerMock = new XhrServerMock(server);
+      const config = getId5FetchConfig();
+      config.params.pd = '';
+
+      const submoduleResponsePromise = callSubmoduleGetId(config, undefined, undefined);
+
+      const configRequest = await xhrServerMock.expectConfigRequest();
+      expect(JSON.parse(configRequest.requestBody).params.pd).is.eq('');
+
+      const fetchRequest = await xhrServerMock.respondWithConfigAndExpectNext(configRequest);
+      fetchRequest.respond(200, responseHeader, JSON.stringify(ID5_JSON_RESPONSE));
+      await submoduleResponsePromise;
     });
 
     it('should call the ID5 server and handle a valid response', async function () {
@@ -501,7 +543,7 @@ describe('ID5 ID System', function () {
 
       // Trigger the fetch but we await on it later
       const config = getId5FetchConfig();
-      const submoduleResponsePromise = callSubmoduleGetId(config, {gdpr: consentData}, undefined);
+      const submoduleResponsePromise = callSubmoduleGetId(config, { gdpr: consentData }, undefined);
 
       const fetchRequest = await xhrServerMock.expectFetchRequest();
       const requestBody = JSON.parse(fetchRequest.requestBody);
@@ -548,7 +590,7 @@ describe('ID5 ID System', function () {
 
       // Trigger the fetch but we await on it later
       const config = getId5FetchConfig();
-      const submoduleResponsePromise = callSubmoduleGetId(config, {gdpr: consentData, usp: usPrivacyString}, undefined);
+      const submoduleResponsePromise = callSubmoduleGetId(config, { gdpr: consentData, usp: usPrivacyString }, undefined);
 
       const fetchRequest = await xhrServerMock.expectFetchRequest();
       const requestBody = JSON.parse(fetchRequest.requestBody);
@@ -591,10 +633,7 @@ describe('ID5 ID System', function () {
 
       const configRequest = await xhrServerMock.expectConfigRequest();
       const requestBody = JSON.parse(configRequest.requestBody);
-      expect(requestBody).is.deep.eq({
-        ...id5FetchConfig,
-        bounce: true
-      });
+      expect(requestBody).is.deep.eq({ ...id5FetchConfig, multiExtensions: true });
 
       const fetchRequest = await xhrServerMock.respondWithConfigAndExpectNext(configRequest);
       fetchRequest.respond(200, responseHeader, JSON.stringify(ID5_JSON_RESPONSE));
@@ -667,6 +706,80 @@ describe('ID5 ID System', function () {
       await submoduleResponsePromise;
     });
 
+    [
+      ['fails', request => request.error()],
+      ['responds with an error status', request => request.respond(500, responseHeader, '')]
+    ].forEach(([description, failExtensionsRequest]) => {
+      it(`should call the ID5 server even when the extensions call ${description}`, async function () {
+        const xhrServerMock = new XhrServerMock(server);
+
+        // Trigger the fetch but we await on it later
+        const submoduleResponsePromise = callSubmoduleGetId(getId5FetchConfig(), undefined, undefined);
+
+        const configRequest = await xhrServerMock.expectConfigRequest();
+        const extensionsRequest = await xhrServerMock.respondWithConfigAndExpectNext(configRequest, {
+          fetchCall: {
+            url: ID5_ENDPOINT
+          },
+          extensionsCalls: [
+            {
+              url: ID5_EXTENSIONS_ENDPOINT,
+              method: 'GET'
+            }
+          ]
+        });
+        expect(extensionsRequest.url).is.eq(ID5_EXTENSIONS_ENDPOINT);
+        failExtensionsRequest(extensionsRequest);
+
+        const fetchRequest = await xhrServerMock.expectNextRequest();
+        expect(fetchRequest.url).is.eq(ID5_ENDPOINT);
+        expect(JSON.parse(fetchRequest.requestBody).extensions).is.undefined;
+
+        fetchRequest.respond(200, responseHeader, JSON.stringify(ID5_JSON_RESPONSE));
+        const submoduleResponse = await submoduleResponsePromise;
+        expect(submoduleResponse).is.eql(id5PrebidResponse(ID5_JSON_RESPONSE, getId5FetchConfig()));
+      });
+    });
+
+    [
+      ['fails', request => request.error()],
+      ['responds with an error status', request => request.respond(500, responseHeader, '')]
+    ].forEach(([description, failConfigRequest]) => {
+      it(`should call the default ID5 fetch endpoint when the config call ${description}`, async function () {
+        const xhrServerMock = new XhrServerMock(server);
+
+        // Trigger the fetch but we await on it later
+        const submoduleResponsePromise = callSubmoduleGetId(getId5FetchConfig(), undefined, undefined);
+
+        const configRequest = await xhrServerMock.expectConfigRequest();
+        failConfigRequest(configRequest);
+
+        const fetchRequest = await xhrServerMock.expectNextRequest();
+        expect(fetchRequest.url).is.eq(ID5_ENDPOINT);
+        expect(fetchRequest.method).is.eq('POST');
+        expect(JSON.parse(fetchRequest.requestBody).partner).is.eq(ID5_TEST_PARTNER_ID);
+
+        fetchRequest.respond(200, responseHeader, JSON.stringify(ID5_JSON_RESPONSE));
+        const submoduleResponse = await submoduleResponsePromise;
+        expect(submoduleResponse).is.eql(id5PrebidResponse(ID5_JSON_RESPONSE, getId5FetchConfig()));
+      });
+    });
+
+    it('should call the default ID5 fetch endpoint when the config carries no fetch call', async function () {
+      const xhrServerMock = new XhrServerMock(server);
+
+      // Trigger the fetch but we await on it later
+      const submoduleResponsePromise = callSubmoduleGetId(getId5FetchConfig(), undefined, undefined);
+
+      const configRequest = await xhrServerMock.expectConfigRequest();
+      const fetchRequest = await xhrServerMock.respondWithConfigAndExpectNext(configRequest, {});
+      expect(fetchRequest.url).is.eq(ID5_ENDPOINT);
+      expect(JSON.parse(fetchRequest.requestBody).partner).is.eq(ID5_TEST_PARTNER_ID);
+
+      fetchRequest.respond(200, responseHeader, JSON.stringify(ID5_JSON_RESPONSE));
+      await submoduleResponsePromise;
+    });
+
     it('should call the ID5 server with extensions', async function () {
       const xhrServerMock = new XhrServerMock(server);
 
@@ -678,10 +791,12 @@ describe('ID5 ID System', function () {
         fetchCall: {
           url: ID5_ENDPOINT
         },
-        extensionsCall: {
-          url: ID5_EXTENSIONS_ENDPOINT,
-          method: 'GET'
-        }
+        extensionsCalls: [
+          {
+            url: ID5_EXTENSIONS_ENDPOINT,
+            method: 'GET'
+          }
+        ]
       });
       expect(extensionsRequest.url).is.eq(ID5_EXTENSIONS_ENDPOINT);
       expect(extensionsRequest.method).is.eq('GET');
@@ -694,9 +809,7 @@ describe('ID5 ID System', function () {
       expect(requestBody.partner).is.eq(ID5_TEST_PARTNER_ID);
       expect(requestBody.o).is.eq('pbjs');
       expect(requestBody.v).is.eq('$prebid.version$');
-      expect(requestBody.extensions).is.deep.eq({
-        lb: 'ex'
-      });
+      expect(requestBody.extensions).is.deep.eq({ lb: 'ex' });
 
       fetchRequest.respond(200, responseHeader, JSON.stringify(ID5_JSON_RESPONSE));
       await submoduleResponsePromise;
@@ -713,14 +826,16 @@ describe('ID5 ID System', function () {
         fetchCall: {
           url: ID5_ENDPOINT
         },
-        extensionsCall: {
-          url: ID5_EXTENSIONS_ENDPOINT,
-          method: 'POST',
-          body: {
-            x: '1',
-            y: 2
+        extensionsCalls: [
+          {
+            url: ID5_EXTENSIONS_ENDPOINT,
+            method: 'POST',
+            body: {
+              x: '1',
+              y: 2
+            }
           }
-        }
+        ]
       });
       expect(extensionsRequest.url).is.eq(ID5_EXTENSIONS_ENDPOINT);
       expect(extensionsRequest.method).is.eq('POST');
@@ -738,12 +853,126 @@ describe('ID5 ID System', function () {
       expect(requestBody.partner).is.eq(ID5_TEST_PARTNER_ID);
       expect(requestBody.o).is.eq('pbjs');
       expect(requestBody.v).is.eq('$prebid.version$');
-      expect(requestBody.extensions).is.deep.eq({
-        lb: 'post'
+      expect(requestBody.extensions).is.deep.eq({ lb: 'post' });
+
+      fetchRequest.respond(200, responseHeader, JSON.stringify(ID5_JSON_RESPONSE));
+      await submoduleResponsePromise;
+    });
+
+    it('should call every extensions endpoint the config asks for and merge their responses', async function () {
+      const xhrServerMock = new XhrServerMock(server);
+
+      // Trigger the fetch but we await on it later
+      const submoduleResponsePromise = callSubmoduleGetId(getId5FetchConfig(), undefined, undefined);
+
+      const configRequest = await xhrServerMock.expectConfigRequest();
+      const extensionsRequest = await xhrServerMock.respondWithConfigAndExpectNext(configRequest, {
+        fetchCall: {
+          url: ID5_ENDPOINT
+        },
+        extensionsCalls: [
+          {
+            url: ID5_EXTENSIONS_ENDPOINT,
+            method: 'GET'
+          },
+          {
+            url: ID5_BOUNCE_ENDPOINT,
+            method: 'GET',
+            credentials: 'include'
+          }
+        ]
+      });
+      const bounceRequest = await xhrServerMock.expectNextRequest();
+
+      expect(extensionsRequest.url).is.eq(ID5_EXTENSIONS_ENDPOINT);
+      expect(extensionsRequest.withCredentials).is.eq(false);
+      expect(bounceRequest.url).is.eq(ID5_BOUNCE_ENDPOINT);
+      expect(bounceRequest.withCredentials).is.eq(true);
+
+      bounceRequest.respond(200, responseHeader, JSON.stringify({ bounce: { setCookie: true } }));
+      extensionsRequest.respond(200, responseHeader, JSON.stringify({ lb: 'ex' }));
+
+      const fetchRequest = await xhrServerMock.expectNextRequest();
+      expect(fetchRequest.url).is.eq(ID5_ENDPOINT);
+      expect(JSON.parse(fetchRequest.requestBody).extensions).is.deep.eq({
+        lb: 'ex',
+        bounce: { setCookie: true }
       });
 
       fetchRequest.respond(200, responseHeader, JSON.stringify(ID5_JSON_RESPONSE));
       await submoduleResponsePromise;
+    });
+
+    it('should call the ID5 server with the extensions it has when one of the extensions calls fails', async function () {
+      const xhrServerMock = new XhrServerMock(server);
+
+      // Trigger the fetch but we await on it later
+      const submoduleResponsePromise = callSubmoduleGetId(getId5FetchConfig(), undefined, undefined);
+
+      const configRequest = await xhrServerMock.expectConfigRequest();
+      const extensionsRequest = await xhrServerMock.respondWithConfigAndExpectNext(configRequest, {
+        fetchCall: {
+          url: ID5_ENDPOINT
+        },
+        extensionsCalls: [
+          {
+            url: ID5_EXTENSIONS_ENDPOINT,
+            method: 'GET'
+          },
+          {
+            url: ID5_BOUNCE_ENDPOINT,
+            method: 'GET',
+            credentials: 'include'
+          }
+        ]
+      });
+      const bounceRequest = await xhrServerMock.expectNextRequest();
+
+      bounceRequest.error();
+      extensionsRequest.respond(200, responseHeader, JSON.stringify({ lb: 'ex' }));
+
+      const fetchRequest = await xhrServerMock.expectNextRequest();
+      expect(JSON.parse(fetchRequest.requestBody).extensions).is.deep.eq({ lb: 'ex' });
+
+      fetchRequest.respond(200, responseHeader, JSON.stringify(ID5_JSON_RESPONSE));
+      await submoduleResponsePromise;
+    });
+
+    it('should call the ID5 server without extensions when every extensions call fails', async function () {
+      const xhrServerMock = new XhrServerMock(server);
+
+      // Trigger the fetch but we await on it later
+      const submoduleResponsePromise = callSubmoduleGetId(getId5FetchConfig(), undefined, undefined);
+
+      const configRequest = await xhrServerMock.expectConfigRequest();
+      const extensionsRequest = await xhrServerMock.respondWithConfigAndExpectNext(configRequest, {
+        fetchCall: {
+          url: ID5_ENDPOINT
+        },
+        extensionsCalls: [
+          {
+            url: ID5_EXTENSIONS_ENDPOINT,
+            method: 'GET'
+          },
+          {
+            url: ID5_BOUNCE_ENDPOINT,
+            method: 'GET',
+            credentials: 'include'
+          }
+        ]
+      });
+      const bounceRequest = await xhrServerMock.expectNextRequest();
+
+      extensionsRequest.error();
+      bounceRequest.respond(500, responseHeader, '');
+
+      const fetchRequest = await xhrServerMock.expectNextRequest();
+      expect(fetchRequest.url).is.eq(ID5_ENDPOINT);
+      expect(JSON.parse(fetchRequest.requestBody).extensions).is.undefined;
+
+      fetchRequest.respond(200, responseHeader, JSON.stringify(ID5_JSON_RESPONSE));
+      const submoduleResponse = await submoduleResponsePromise;
+      expect(submoduleResponse).is.eql(id5PrebidResponse(ID5_JSON_RESPONSE, getId5FetchConfig()));
     });
 
     it('should call the ID5 server with signature field from stored object', async function () {
@@ -853,13 +1082,12 @@ describe('ID5 ID System', function () {
           ...deepClone(ID5_STORED_OBJ),
           ...id5PrebidResponse(ID5_JSON_RESPONSE, config)
         });
-    })
-    ;
+    });
 
     it('should call the ID5 server with ab_testing object when abTesting is turned on', async function () {
       const xhrServerMock = new XhrServerMock(server);
       const id5Config = getId5FetchConfig();
-      id5Config.params.abTesting = {enabled: true, controlGroupPct: 0.234};
+      id5Config.params.abTesting = { enabled: true, controlGroupPct: 0.234 };
 
       // Trigger the fetch but we await on it later
       const submoduleResponsePromise = callSubmoduleGetId(id5Config, undefined, oldStoredObject(ID5_STORED_OBJ));
@@ -876,7 +1104,7 @@ describe('ID5 ID System', function () {
     it('should call the ID5 server without ab_testing object when abTesting is turned off', async function () {
       const xhrServerMock = new XhrServerMock(server);
       const id5Config = getId5FetchConfig();
-      id5Config.params.abTesting = {enabled: false, controlGroupPct: 0.55};
+      id5Config.params.abTesting = { enabled: false, controlGroupPct: 0.55 };
 
       // Trigger the fetch but we await on it later
       const submoduleResponsePromise = callSubmoduleGetId(id5Config, undefined, oldStoredObject(ID5_STORED_OBJ));
@@ -942,6 +1170,23 @@ describe('ID5 ID System', function () {
         expect(submoduleResponse).to.eql(id5PrebidResponse(MOCK_RESPONSE, config));
         expect(mockId5ExternalModule.calledOnce);
       });
+
+      it('should still use the external module when the config call fails', async function () {
+        const xhrServerMock = new XhrServerMock(server);
+        const config = getId5FetchConfig();
+        config.params.externalModuleUrl = 'https://test-me.test';
+
+        // Trigger the fetch but we await on it later
+        const submoduleResponsePromise = callSubmoduleGetId(config, undefined, undefined);
+
+        const configRequest = await xhrServerMock.expectConfigRequest();
+        configRequest.error();
+
+        const submoduleResponse = await submoduleResponsePromise;
+        expect(submoduleResponse).to.eql(id5PrebidResponse(MOCK_RESPONSE, config));
+        expect(mockId5ExternalModule.calledOnce).to.be.true;
+        expect(mockId5ExternalModule.firstCall.args[0]).to.eql({ fetchCall: { url: ID5_ENDPOINT } });
+      });
     });
 
     describe('with failing external module loading', function () {
@@ -969,7 +1214,7 @@ describe('ID5 ID System', function () {
         gppString: 'GPP_STRING',
         applicableSections: [2]
       };
-      const submoduleResponse = callSubmoduleGetId(getId5FetchConfig(), {gpp: gppData}, oldStoredObject(ID5_STORED_OBJ));
+      const submoduleResponse = callSubmoduleGetId(getId5FetchConfig(), { gpp: gppData }, oldStoredObject(ID5_STORED_OBJ));
 
       return xhrServerMock.expectFetchRequest()
         .then(fetchRequest => {
@@ -1003,7 +1248,7 @@ describe('ID5 ID System', function () {
       return xhrServerMock.expectFetchRequest()
         .then(fetchRequest => {
           const requestBody = JSON.parse(fetchRequest.requestBody);
-          expect(requestBody.true_link).is.eql({booted: false});
+          expect(requestBody.true_link).is.eql({ booted: false });
           fetchRequest.respond(200, responseHeader, JSON.stringify(ID5_JSON_RESPONSE));
           return submoduleResponse;
         });
@@ -1011,7 +1256,7 @@ describe('ID5 ID System', function () {
 
     it('should pass full true link info to ID5 server when true link is booted', function () {
       const xhrServerMock = new XhrServerMock(server);
-      const trueLinkResponse = {booted: true, redirected: true, id: 'TRUE_LINK_ID'};
+      const trueLinkResponse = { booted: true, redirected: true, id: 'TRUE_LINK_ID' };
       window.id5Bootstrap = {
         getTrueLinkInfo: function () {
           return trueLinkResponse;
@@ -1075,7 +1320,7 @@ describe('ID5 ID System', function () {
       adUnits = [getAdUnitMock()];
       ortb2Fragments = {
         global: {}
-      }
+      };
     });
     afterEach(function () {
       events.getEvents.restore();
@@ -1105,7 +1350,7 @@ describe('ID5 ID System', function () {
             }]
           });
           done();
-        }), {ortb2Fragments});
+        }), { ortb2Fragments });
       });
 
       it('should add stored EUID from cache to bids', function (done) {
@@ -1128,7 +1373,7 @@ describe('ID5 ID System', function () {
             }]
           });
           done();
-        }, {ortb2Fragments});
+        }, { ortb2Fragments });
       });
 
       it('should add stored TRUE_LINK_ID from cache to bids', function (done) {
@@ -1147,7 +1392,7 @@ describe('ID5 ID System', function () {
             }]
           });
           done();
-        }), {ortb2Fragments});
+        }), { ortb2Fragments });
       });
     });
 
@@ -1168,7 +1413,7 @@ describe('ID5 ID System', function () {
       return new Promise((resolve) => {
         startAuctionHook(() => {
           resolve();
-        }, {adUnits});
+        }, { adUnits });
       }).then(() => {
         expect(xhrServerMock.hasReceivedAnyRequest()).is.false;
         events.emit(EVENTS.AUCTION_END, {});
@@ -1201,7 +1446,7 @@ describe('ID5 ID System', function () {
             }]
           });
           done();
-        }), {ortb2Fragments});
+        }), { ortb2Fragments });
       });
 
       it('should add stored EUID from cache to bids - from ids', function (done) {
@@ -1222,7 +1467,7 @@ describe('ID5 ID System', function () {
           expect(eids[0]).is.eql(IDS_ID5ID.eid);
           expect(eids[1]).is.eql(IDS_EUID.eid);
           done();
-        }), {ortb2Fragments});
+        }), { ortb2Fragments });
       });
 
       it('should add stored TRUE_LINK_ID from cache to bids - from ids', function (done) {
@@ -1241,7 +1486,7 @@ describe('ID5 ID System', function () {
         startAuctionHook(wrapAsyncExpects(done, function () {
           expect(ortb2Fragments.global.user.ext.eids[1]).is.eql(IDS_TRUE_LINK_ID.eid);
           done();
-        }), {ortb2Fragments});
+        }), { ortb2Fragments });
       });
 
       it('should add other id from cache to bids', function (done) {
@@ -1286,13 +1531,13 @@ describe('ID5 ID System', function () {
             }]
           });
           done();
-        }), {ortb2Fragments});
+        }), { ortb2Fragments });
       });
     });
   });
 
   describe('Decode id5response', function () {
-    const expectedDecodedObject = {id5id: {uid: ID5_STORED_ID, ext: {linkType: ID5_STORED_LINK_TYPE}}};
+    const expectedDecodedObject = { id5id: { uid: ID5_STORED_ID, ext: { linkType: ID5_STORED_LINK_TYPE } } };
 
     it('should return undefined if passed a string', function () {
       expect(id5System.id5IdSubmodule.decode('somestring', getId5FetchConfig())).is.eq(undefined);
@@ -1306,7 +1551,7 @@ describe('ID5 ID System', function () {
         let config;
         beforeEach(function () {
           config = getId5FetchConfig();
-        })
+        });
         it('should properly decode from a stored object', function () {
           expect(id5System.id5IdSubmodule.decode(responseF(ID5_STORED_OBJ, config), config)).is.eql(expectedDecodedObject);
         });
@@ -1315,7 +1560,7 @@ describe('ID5 ID System', function () {
           expect(id5System.id5IdSubmodule.decode(responseF(ID5_STORED_OBJ_WITH_EUID, config), config).euid).is.eql({
             'source': EUID_SOURCE,
             'uid': EUID_STORED_ID,
-            'ext': {'provider': ID5_SOURCE}
+            'ext': { 'provider': ID5_SOURCE }
           });
         });
         it('should decode trueLinkId from a stored object with trueLinkId', function () {
@@ -1373,7 +1618,7 @@ describe('ID5 ID System', function () {
       } else {
         delete window.googletag;
       }
-      id5System.id5IdSubmodule._reset()
+      id5System.id5IdSubmodule._reset();
     });
 
     function verifyMultipleTagging(tagsObj) {
@@ -1400,15 +1645,15 @@ describe('ID5 ID System', function () {
 
     it('should not set GAM targeting if it is not enabled', function () {
       id5System.id5IdSubmodule.decode(storedObject, getId5FetchConfig());
-      expect(window.googletag.cmd).to.have.lengthOf(0)
-    })
+      expect(window.googletag.cmd).to.have.lengthOf(0);
+    });
 
     it('should not set GAM targeting if not returned from the server', function () {
       let config = utils.deepClone(getId5FetchConfig());
       config.params.gamTargetingPrefix = "id5";
       id5System.id5IdSubmodule.decode(storedObject, getId5FetchConfig());
-      expect(window.googletag.cmd).to.have.lengthOf(0)
-    })
+      expect(window.googletag.cmd).to.have.lengthOf(0);
+    });
 
     it('should set GAM targeting when tags returned if fetch response', function () {
       // Setup
@@ -1429,11 +1674,11 @@ describe('ID5 ID System', function () {
         'ab': 'n',
         'enrich': 'y'
       });
-    })
-  })
+    });
+  });
 
   describe('Decode should also expose targeting via id5tags if configured', function () {
-    let origId5tags, storedObject;
+    let storedObject;
     const exposeTargetingConfig = getId5FetchConfig();
     exposeTargetingConfig.params.gamTargetingPrefix = 'id5';
     exposeTargetingConfig.params.exposeTargeting = true;
@@ -1507,10 +1752,10 @@ describe('ID5 ID System', function () {
       // Pre-create id5tags with queued functions
       window.id5tags = {
         cmd: [
-          (tags) => callTracker.push({call: 1, tags: tags}),
-          (tags) => callTracker.push({call: 2, tags: tags}),
+          (tags) => callTracker.push({ call: 1, tags: tags }),
+          (tags) => callTracker.push({ call: 2, tags: tags }),
           (tags) => {
-            callTracker.push({call: 3, tags: tags});
+            callTracker.push({ call: 3, tags: tags });
             resolvePromise();
           }
         ]
@@ -1522,9 +1767,9 @@ describe('ID5 ID System', function () {
 
       // Verify all queued functions were called with the tags
       expect(callTracker).to.have.lengthOf(3);
-      expect(callTracker[0]).to.deep.equal({call: 1, tags: testTags});
-      expect(callTracker[1]).to.deep.equal({call: 2, tags: testTags});
-      expect(callTracker[2]).to.deep.equal({call: 3, tags: testTags});
+      expect(callTracker[0]).to.deep.equal({ call: 1, tags: testTags });
+      expect(callTracker[1]).to.deep.equal({ call: 2, tags: testTags });
+      expect(callTracker[2]).to.deep.equal({ call: 3, tags: testTags });
 
       // Verify tags were stored
       expect(window.id5tags.tags).to.deep.equal(testTags);
@@ -1545,7 +1790,7 @@ describe('ID5 ID System', function () {
       // Now push a new function and verify it executes immediately
       let callResult = null;
       window.id5tags.cmd.push((tags) => {
-        callResult = {executed: true, tags: tags};
+        callResult = { executed: true, tags: tags };
       });
 
       expect(callResult).to.not.be.null;
@@ -1580,7 +1825,7 @@ describe('ID5 ID System', function () {
       window.id5tags = {
         cmd: [
           (tags) => {
-            callTracker.push({call: 'decode', tags: utils.deepClone(tags)});
+            callTracker.push({ call: 'decode', tags: utils.deepClone(tags) });
             resolveFirstPromise();
           }
         ]
@@ -1606,7 +1851,7 @@ describe('ID5 ID System', function () {
 
       // Update the callback to resolve when called again
       window.id5tags.cmd[0] = (tags) => {
-        callTracker.push({call: 'decode', tags: utils.deepClone(tags)});
+        callTracker.push({ call: 'decode', tags: utils.deepClone(tags) });
         resolveSecondPromise();
       };
 
@@ -1663,7 +1908,7 @@ describe('ID5 ID System', function () {
 
       // Add external function
       window.id5tags.cmd.push((tags) => {
-        externalCallTracker.push({external: true, tags: tags});
+        externalCallTracker.push({ external: true, tags: tags });
         resolvePromise();
       });
 
@@ -1733,14 +1978,14 @@ describe('ID5 ID System', function () {
   });
 
   describe('A/B Testing', function () {
-    const expectedDecodedObjectWithIdAbOff = {id5id: {uid: ID5_STORED_ID, ext: {linkType: ID5_STORED_LINK_TYPE}}};
+    const expectedDecodedObjectWithIdAbOff = { id5id: { uid: ID5_STORED_ID, ext: { linkType: ID5_STORED_LINK_TYPE } } };
     const expectedDecodedObjectWithIdAbOn = {
       id5id: {
         uid: ID5_STORED_ID,
-        ext: {linkType: ID5_STORED_LINK_TYPE, abTestingControlGroup: false}
+        ext: { linkType: ID5_STORED_LINK_TYPE, abTestingControlGroup: false }
       }
     };
-    const expectedDecodedObjectWithoutIdAbOn = {id5id: {uid: '', ext: {linkType: 0, abTestingControlGroup: true}}};
+    const expectedDecodedObjectWithoutIdAbOn = { id5id: { uid: '', ext: { linkType: 0, abTestingControlGroup: true } } };
     let testConfig, storedObject;
 
     beforeEach(function () {
@@ -1777,13 +2022,13 @@ describe('ID5 ID System', function () {
         });
 
         it('should set abTestingControlGroup to false when A/B testing is on but in normal group', function () {
-          storedObject.ab_testing = {result: 'normal'};
+          storedObject.ab_testing = { result: 'normal' };
           const decoded = id5System.id5IdSubmodule.decode(id5PrebidResponse(storedObject, testConfig), testConfig);
           expect(decoded).is.eql(expectedDecodedObjectWithIdAbOn);
         });
 
         it('should not expose ID when everyone is in control group', function () {
-          storedObject.ab_testing = {result: 'control'};
+          storedObject.ab_testing = { result: 'control' };
           storedObject.universal_uid = '';
           storedObject.ext = {
             'linkType': 0
@@ -1793,7 +2038,7 @@ describe('ID5 ID System', function () {
         });
 
         it('should log A/B testing errors', function () {
-          storedObject.ab_testing = {result: 'error'};
+          storedObject.ab_testing = { result: 'error' };
           const decoded = id5System.id5IdSubmodule.decode(id5PrebidResponse(storedObject, testConfig), testConfig);
           expect(decoded).is.eql(expectedDecodedObjectWithIdAbOff);
           sinon.assert.calledOnce(logErrorSpy);
@@ -1815,7 +2060,7 @@ describe('ID5 ID System', function () {
       expect(newEids.length).to.equal(1);
       expect(newEids[0]).to.deep.equal({
         source: 'id5-sync.com',
-        uids: [{id: 'some-random-id-value', atype: 1}]
+        uids: [{ id: 'some-random-id-value', atype: 1 }]
       });
     });
 
@@ -1856,7 +2101,7 @@ describe('ID5 ID System', function () {
 function id5PrebidResponse(response, config, nbPage = undefined, otherResponse = undefined, otherConfig = undefined, nbPageOther = undefined) {
   const responseObj = {
     pbjs: {}
-  }
+  };
   responseObj.pbjs[config.params.partner] = deepClone(response);
   if (nbPage !== undefined) {
     responseObj.pbjs[config.params.partner].nbPage = nbPage;
@@ -1869,7 +2114,7 @@ function id5PrebidResponse(response, config, nbPage = undefined, otherResponse =
       responseObj.pbjs[otherConfig.params.partner].nbPage = nbPageOther;
     }
   }
-  return responseObj
+  return responseObj;
 }
 
 function oldStoredObject(response) {

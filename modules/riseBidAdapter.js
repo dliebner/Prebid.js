@@ -1,6 +1,6 @@
-import {logWarn} from '../src/utils.js';
-import {registerBidder} from '../src/adapters/bidderFactory.js';
-import {makeBaseSpec} from '../libraries/riseUtils/index.js';
+import { logWarn } from '../src/utils.js';
+import { registerBidder } from '../src/adapters/bidderFactory.js';
+import { makeBaseSpec } from '../libraries/riseUtils/index.js';
 import {
   ALIASES,
   BASE_URL,
@@ -8,6 +8,10 @@ import {
   DEFAULT_GVLID,
   MODES,
 } from '../libraries/riseUtils/constants.js';
+
+/**
+ * @typedef {import('./riseBidAdapter.d.ts').RiseBidParams} RiseBidParams
+ */
 
 export const spec = {
   ...makeBaseSpec(BASE_URL, MODES),

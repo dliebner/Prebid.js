@@ -1,7 +1,8 @@
-import {expect} from 'chai';
-import {spec} from 'modules/h12mediaBidAdapter';
-import {newBidder} from 'src/adapters/bidderFactory';
-import {clearCache} from '../../../libraries/boundingClientRect/boundingClientRect.js';
+import { expect } from 'chai';
+import { spec } from 'modules/h12mediaBidAdapter';
+import { newBidder } from 'src/adapters/bidderFactory';
+import * as utils from 'src/utils.js';
+import { clearCache } from '../../../libraries/boundingClientRect/boundingClientRect.js';
 
 describe('H12 Media Adapter', function () {
   const DEFAULT_CURRENCY = 'USD';
@@ -88,8 +89,8 @@ describe('H12 Media Adapter', function () {
       }
     },
     usersync: [
-      {url: 'https://cookiesync.3rdpartypartner.com/?3rdparty_partner_user_id={user_id}&partner_id=h12media&gdpr_applies={gdpr}&gdpr_consent_string={gdpr_cs}', type: 'image'},
-      {url: 'https://cookiesync.3rdpartypartner.com/?3rdparty_partner_user_id={user_id}&partner_id=h12media&gdpr_applies={gdpr}&gdpr_consent_string={gdpr_cs}', type: 'iframe'}
+      { url: 'https://cookiesync.3rdpartypartner.com/?3rdparty_partner_user_id={user_id}&partner_id=h12media&gdpr_applies={gdpr}&gdpr_consent_string={gdpr_cs}', type: 'image' },
+      { url: 'https://cookiesync.3rdpartypartner.com/?3rdparty_partner_user_id={user_id}&partner_id=h12media&gdpr_applies={gdpr}&gdpr_consent_string={gdpr_cs}', type: 'iframe' }
     ],
   };
 
@@ -115,10 +116,6 @@ describe('H12 Media Adapter', function () {
     div.id = id;
     div.style.width = '50px';
     div.style.height = '50px';
-    if (frameElement) {
-      frameElement.style.width = '100px';
-      frameElement.style.height = '100px';
-    }
     div.style.background = 'black';
     document.body.appendChild(div);
     return div;
@@ -154,10 +151,6 @@ describe('H12 Media Adapter', function () {
 
   beforeEach(function () {
     sandbox = sinon.createSandbox();
-    sandbox.stub(frameElement, 'getBoundingClientRect').returns({
-      left: 10,
-      top: 10,
-    });
     clearCache();
   });
 
@@ -171,7 +164,7 @@ describe('H12 Media Adapter', function () {
   after(function() {
     sandbox.resetHistory();
     sandbox.resetBehavior();
-  })
+  });
 
   describe('inherited functions', function () {
     it('exists and is a function', function () {
@@ -196,7 +189,7 @@ describe('H12 Media Adapter', function () {
       const requests = spec.buildRequests([validBid, validBid2], bidderRequest);
       const requestsData = requests[0].data.bidrequest;
 
-      expect(requestsData).to.include({adunitSize: validBid.mediaTypes.banner.sizes});
+      expect(requestsData).to.include({ adunitSize: validBid.mediaTypes.banner.sizes });
     });
 
     it('should return empty bid size', function () {
@@ -205,7 +198,7 @@ describe('H12 Media Adapter', function () {
       const requests = spec.buildRequests([validBid, validBid2], bidderRequest);
       const requestsData2 = requests[1].data.bidrequest;
 
-      expect(requestsData2).to.deep.include({adunitSize: []});
+      expect(requestsData2).to.deep.include({ adunitSize: [] });
     });
 
     it('should return pubsubid from params', function () {
@@ -215,19 +208,19 @@ describe('H12 Media Adapter', function () {
       const requestsData = requests[0].data.bidrequest;
       const requestsData2 = requests[1].data.bidrequest;
 
-      expect(requestsData).to.include({pubsubid: 'pubsubtestid'});
-      expect(requestsData2).to.include({pubsubid: ''});
+      expect(requestsData).to.include({ pubsubid: 'pubsubtestid' });
+      expect(requestsData2).to.include({ pubsubid: '' });
     });
 
     it('should return empty for incorrect pubsubid from params', function () {
       createElementVisible(validBid.adUnitCode);
       createElementVisible(validBid2.adUnitCode);
-      const bidWithPub = {...validBid};
+      const bidWithPub = { ...validBid };
       bidWithPub.params.pubsubid = 'iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii'; // More than 32 chars
       const requests = spec.buildRequests([bidWithPub], bidderRequest);
       const requestsData = requests[0].data.bidrequest;
 
-      expect(requestsData).to.include({pubsubid: ''});
+      expect(requestsData).to.include({ pubsubid: '' });
     });
 
     it('should return bid size from params', function () {
@@ -237,8 +230,8 @@ describe('H12 Media Adapter', function () {
       const requestsData = requests[0].data.bidrequest;
       const requestsData2 = requests[1].data.bidrequest;
 
-      expect(requestsData).to.include({size: ''});
-      expect(requestsData2).to.include({size: validBid2.params.size});
+      expect(requestsData).to.include({ size: '' });
+      expect(requestsData2).to.include({ size: validBid2.params.size });
     });
 
     it('should return GDPR info', function () {
@@ -248,32 +241,32 @@ describe('H12 Media Adapter', function () {
       const requestsData = requests[0].data;
       const requestsData2 = requests[1].data;
 
-      expect(requestsData).to.include({gdpr: true, gdpr_cs: bidderRequest.gdprConsent.consentString});
-      expect(requestsData2).to.include({gdpr: true, gdpr_cs: bidderRequest.gdprConsent.consentString});
+      expect(requestsData).to.include({ gdpr: true, gdpr_cs: bidderRequest.gdprConsent.consentString });
+      expect(requestsData2).to.include({ gdpr: true, gdpr_cs: bidderRequest.gdprConsent.consentString });
     });
 
     it('should not have error on empty GDPR', function () {
       createElementVisible(validBid.adUnitCode);
       createElementVisible(validBid2.adUnitCode);
-      const bidderRequestWithoutGDRP = {...bidderRequest, gdprConsent: null};
+      const bidderRequestWithoutGDRP = { ...bidderRequest, gdprConsent: null };
       const requests = spec.buildRequests([validBid, validBid2], bidderRequestWithoutGDRP);
       const requestsData = requests[0].data;
       const requestsData2 = requests[1].data;
 
-      expect(requestsData).to.include({gdpr: false});
-      expect(requestsData2).to.include({gdpr: false});
+      expect(requestsData).to.include({ gdpr: false });
+      expect(requestsData2).to.include({ gdpr: false });
     });
 
     it('should not have error on empty USP', function () {
       createElementVisible(validBid.adUnitCode);
       createElementVisible(validBid2.adUnitCode);
-      const bidderRequestWithoutUSP = {...bidderRequest, uspConsent: null};
+      const bidderRequestWithoutUSP = { ...bidderRequest, uspConsent: null };
       const requests = spec.buildRequests([validBid, validBid2], bidderRequestWithoutUSP);
       const requestsData = requests[0].data;
       const requestsData2 = requests[1].data;
 
-      expect(requestsData).to.include({usp: false});
-      expect(requestsData2).to.include({usp: false});
+      expect(requestsData).to.include({ usp: false });
+      expect(requestsData2).to.include({ usp: false });
     });
 
     it('should create single POST', function () {
@@ -292,18 +285,32 @@ describe('H12 Media Adapter', function () {
       const requests = spec.buildRequests([validBid], bidderRequest);
       const requestsData = requests[0].data.bidrequest;
 
-      expect(requestsData).to.deep.include({coords: {x: 10, y: 10}});
+      expect(requestsData).to.deep.include({ coords: { x: 10, y: 10 } });
+    });
+
+    it('should return the frame position when in an iframe', function () {
+      const frame = (left, top) => ({ getBoundingClientRect: () => ({ left, top }) });
+      const outer = { frameElement: frame(5, 7) };
+      outer.self = outer.parent = outer;
+      sandbox.stub(utils, 'inIframe').returns(true);
+      sandbox.stub(utils, 'getParentWindow').callsFake(fake => fake === window ? outer : fake.parent);
+      sandbox.stub(utils, 'getFrameElement').callsFake(fake => fake === window ? frame(10, 20) : fake.frameElement);
+      createElementVisible(validBid.adUnitCode);
+      const requests = spec.buildRequests([validBid], bidderRequest);
+
+      expect(requests[0].data.bidrequest).to.deep.include({ coords: { x: 15, y: 27 } });
     });
 
     it('should define iframe', function () {
+      sandbox.stub(utils, 'inIframe').returns(true);
       createElementVisible(validBid.adUnitCode);
       createElementVisible(validBid2.adUnitCode);
       const requests = spec.buildRequests([validBid, validBid2], bidderRequest);
       const requestsData = requests[0].data;
       const requestsData2 = requests[1].data;
 
-      expect(requestsData).to.include({isiframe: true});
-      expect(requestsData2).to.include({isiframe: true});
+      expect(requestsData).to.include({ isiframe: true });
+      expect(requestsData2).to.include({ isiframe: true });
     });
 
     it('should define visible element', function () {
@@ -311,7 +318,7 @@ describe('H12 Media Adapter', function () {
       const requests = spec.buildRequests([validBid], bidderRequest);
       const requestsData = requests[0].data.bidrequest;
 
-      expect(requestsData).to.include({ishidden: false});
+      expect(requestsData).to.include({ ishidden: false });
     });
 
     it('should define invisible element', function () {
@@ -319,7 +326,7 @@ describe('H12 Media Adapter', function () {
       const requests = spec.buildRequests([validBid], bidderRequest);
       const requestsData = requests[0].data.bidrequest;
 
-      expect(requestsData).to.include({ishidden: true});
+      expect(requestsData).to.include({ ishidden: true });
     });
 
     it('should define hidden element', function () {
@@ -327,7 +334,7 @@ describe('H12 Media Adapter', function () {
       const requests = spec.buildRequests([validBid], bidderRequest);
       const requestsData = requests[0].data.bidrequest;
 
-      expect(requestsData).to.include({ishidden: true});
+      expect(requestsData).to.include({ ishidden: true });
     });
   });
 
@@ -348,7 +355,7 @@ describe('H12 Media Adapter', function () {
       createElementVisible(validBid.adUnitCode);
       createElementVisible(validBid2.adUnitCode);
       const request = spec.buildRequests([validBid, validBid2], bidderRequest);
-      const bidResponse = spec.interpretResponse({body: serverResponse}, request[0]);
+      const bidResponse = spec.interpretResponse({ body: serverResponse }, request[0]);
 
       expect(bidResponse[0]).to.deep.include({
         requestId: validBid.bidId,
@@ -370,7 +377,7 @@ describe('H12 Media Adapter', function () {
       createElementVisible(validBid.adUnitCode);
       createElementVisible(validBid2.adUnitCode);
       const request = spec.buildRequests([validBid, validBid2], bidderRequest);
-      const bidResponse = spec.interpretResponse({body: serverResponse2}, request[0]);
+      const bidResponse = spec.interpretResponse({ body: serverResponse2 }, request[0]);
 
       expect(bidResponse[0]).to.deep.include({
         requestId: validBid2.bidId,
@@ -390,13 +397,13 @@ describe('H12 Media Adapter', function () {
   });
 
   describe('getUserSyncs', function () {
-    let syncOptions
+    let syncOptions;
     beforeEach(function () {
       syncOptions = {
         enabledBidders: ['h12media'],
         pixelEnabled: true,
         iframeEnabled: true
-      }
+      };
     });
 
     it('should success with usersync pixel url', function () {
@@ -404,7 +411,7 @@ describe('H12 Media Adapter', function () {
         type: 'image',
         url: `https://cookiesync.3rdpartypartner.com/?3rdparty_partner_user_id={user_id}&partner_id=h12media&gdpr_applies=${bidderRequest.gdprConsent.gdprApplies}&gdpr_consent_string=${bidderRequest.gdprConsent.consentString}`,
       };
-      const syncs = spec.getUserSyncs(syncOptions, [{body: serverResponse}], bidderRequest.gdprConsent);
+      const syncs = spec.getUserSyncs(syncOptions, [{ body: serverResponse }], bidderRequest.gdprConsent);
 
       expect(syncs).to.deep.include(result);
     });
@@ -414,7 +421,7 @@ describe('H12 Media Adapter', function () {
         type: 'iframe',
         url: `https://cookiesync.3rdpartypartner.com/?3rdparty_partner_user_id={user_id}&partner_id=h12media&gdpr_applies=${bidderRequest.gdprConsent.gdprApplies}&gdpr_consent_string=${bidderRequest.gdprConsent.consentString}`,
       };
-      const syncs = spec.getUserSyncs(syncOptions, [{body: serverResponse}], bidderRequest.gdprConsent);
+      const syncs = spec.getUserSyncs(syncOptions, [{ body: serverResponse }], bidderRequest.gdprConsent);
 
       expect(syncs).to.deep.include(result);
     });
@@ -425,15 +432,15 @@ describe('H12 Media Adapter', function () {
         url: `https://cookiesync.3rdpartypartner.com/?3rdparty_partner_user_id={user_id}&partner_id=h12media&gdpr_applies=false&gdpr_consent_string=`,
       };
 
-      expect(spec.getUserSyncs(syncOptions, [{body: serverResponse}], null)).to.deep.include(result);
+      expect(spec.getUserSyncs(syncOptions, [{ body: serverResponse }], null)).to.deep.include(result);
     });
 
     it('should success without usersync url', function () {
-      expect(spec.getUserSyncs(syncOptions, [{body: serverResponse2}], bidderRequest.gdprConsent)).to.deep.equal([]);
+      expect(spec.getUserSyncs(syncOptions, [{ body: serverResponse2 }], bidderRequest.gdprConsent)).to.deep.equal([]);
     });
 
     it('should return empty usersync on empty response', function () {
-      expect(spec.getUserSyncs(syncOptions, [{body: {}}])).to.deep.equal([]);
+      expect(spec.getUserSyncs(syncOptions, [{ body: {} }])).to.deep.equal([]);
     });
   });
 });

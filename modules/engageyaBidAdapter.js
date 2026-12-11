@@ -1,6 +1,6 @@
 import { BANNER, NATIVE } from '../src/mediaTypes.js';
-import { createTrackPixelHtml } from '../src/utils.js';
-import {registerBidder} from '../src/adapters/bidderFactory.js';
+import { createTrackPixelHtml, getWindowTop } from '../src/utils.js';
+import { registerBidder } from '../src/adapters/bidderFactory.js';
 import { convertOrtbRequestToProprietaryNative } from '../src/native.js';
 
 const BIDDER_CODE = 'engageya';
@@ -27,7 +27,7 @@ function getPageUrl(bidRequest, bidderRequest) {
 
 function isInIframe() {
   try {
-    var isInIframe = (window.self !== window.top);
+    var isInIframe = (window.self !== getWindowTop());
   } catch (e) {
     isInIframe = true;
   }
@@ -173,7 +173,7 @@ export const spec = {
         netRevenue: !!rec.pecpm,
         ttl: 360,
         meta: { advertiserDomains: rec.domain ? [rec.domain] : [] },
-      }
+      };
       if (isNative) {
         bid.native = parseNativeResponse(rec, response);
       } else {

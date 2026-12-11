@@ -15,9 +15,11 @@ import {
 } from '../src/utils.js';
 import { getGlobal } from '../src/prebidGlobal.js';
 import { getRefererInfo } from '../src/refererDetection.js';
+import { activityParams } from '../src/activities/activityParams.js';
 import { getStorageManager } from '../src/storageManager.js';
 import { MODULE_TYPE_RTD } from '../src/activities/modules.js';
 import { submodule } from '../src/hook.js';
+import { setSlotTargeting } from '../src/utils/gptTargeting.js';
 
 /** @type {string} */
 const MODULE_NAME = 'realTimeData';
@@ -26,7 +28,7 @@ const ORTB2_NAME = 'sirdata.com';
 const LOG_PREFIX = 'Sirdata RTD: ';
 const EUIDS_STORAGE_NAME = 'SDDAN';
 // Get the cookie domain from the referer info or fallback to window location hostname
-const cookieDomain = getRefererInfo().domain || window.location.hostname;
+const getCookieDomain = () => getRefererInfo(activityParams(MODULE_TYPE_RTD, SUBMODULE_NAME)).domain || window.location.hostname;
 
 /** @type {number} */
 const GVLID = 53;
@@ -72,13 +74,12 @@ const eidsProvidersMap = {
   'sharedid': 'pubcid.org',
   'publishercommonid': 'pubcid.org',
   'pubcid.org': 'pubcid.org',
-}
+};
 
 // params
 let params = {
   partnerId: 1,
   key: 1,
-  actualUrl: getRefererInfo().stack.pop() || getRefererInfo().page,
   cookieAccessGranted: false,
   setGptKeyValues: true,
   contextualMinRelevancyScore: 30,
@@ -88,6 +89,13 @@ let params = {
   sirdataDomain: 'cookieless-data.com',
   bidders: []
 };
+
+function getActualUrl() {
+  // an explicit actualUrl, including '', overrides the page URL ('' sends no URL and no page content)
+  if (params.actualUrl != null) return params.actualUrl;
+  const refererInfo = getRefererInfo(activityParams(MODULE_TYPE_RTD, SUBMODULE_NAME));
+  return refererInfo.stack[refererInfo.stack.length - 1] || refererInfo.page;
+}
 
 /**
  * Sets a cookie on the top-level domain
@@ -125,7 +133,7 @@ export function getUidFromStorage() {
   if (cUid && (!lsUid || cUid !== lsUid)) {
     STORAGE.setDataInLocalStorage(EUIDS_STORAGE_NAME, cUid, null);
   } else if (lsUid && !cUid) {
-    setCookieOnTopDomain(EUIDS_STORAGE_NAME, lsUid, cookieDomain, false);
+    setCookieOnTopDomain(EUIDS_STORAGE_NAME, lsUid, getCookieDomain(), false);
     cUid = lsUid;
   }
   return cUid ? [{ source: 'sddan.com', uids: [{ id: cUid, atype: 1 }] }] : null;
@@ -139,7 +147,7 @@ export function getUidFromStorage() {
 export function setUidInStorage(sddanId) {
   if (!sddanId) return false;
   sddanId = encodeURI(sddanId.toString());
-  setCookieOnTopDomain(EUIDS_STORAGE_NAME, sddanId, cookieDomain, false);
+  setCookieOnTopDomain(EUIDS_STORAGE_NAME, sddanId, getCookieDomain(), false);
   STORAGE.setDataInLocalStorage(EUIDS_STORAGE_NAME, sddanId, null);
   return true;
 }
@@ -405,7 +413,8 @@ export function getSegmentsAndCategories(reqBidsConfigObj, onDone, moduleConfig,
     }
   }
 
-  const url = `https://${sirdataSubDomain}.${params.sirdataDomain}/api/v1/public/p/${params.partnerId.toString()}/d/${params.key.toString()}/s?callback=&allowed_post_content=${!params.avoidPostContent}${privacySignals}${params.actualUrl ? `&url=${encodeURIComponent(params.actualUrl)}` : ''}`;
+  const actualUrl = getActualUrl();
+  const url = `https://${sirdataSubDomain}.${params.sirdataDomain}/api/v1/public/p/${params.partnerId.toString()}/d/${params.key.toString()}/s?callback=&allowed_post_content=${!params.avoidPostContent}${privacySignals}${actualUrl ? `&url=${encodeURIComponent(actualUrl)}` : ''}`;
   const method = isEmpty(euids) ? 'GET' : 'POST';
   const payload = isEmpty(euids) ? null : JSON.stringify({ external_ids: euids });
 
@@ -673,8 +682,8 @@ export function addSegmentData(reqBids, data, adUnits, onDone) {
 
       window.googletag.cmd.push(() => {
         window.googletag.pubads().getSlots().forEach(slot => {
-          if (typeof slot.setTargeting !== 'undefined' && sirdataMergedList.length > 0) {
-            slot.setTargeting('sd_rtd', sirdataMergedList);
+          if (sirdataMergedList.length > 0) {
+            setSlotTargeting(slot, 'sd_rtd', sirdataMergedList);
           }
         });
       });
@@ -714,8 +723,9 @@ export function addSegmentData(reqBids, data, adUnits, onDone) {
     if (!isEmpty(data.sddan_id) && params.cookieAccessGranted) { // Device access allowed by publisher and cookies are supported
       setUidInStorage(data.sddan_id); // Save Sirdata user ID
     }
-    if (!params.avoidPostContent && params.actualUrl && !inIframe() && !isEmpty(data.post_content_token)) {
-      onDocumentReady(() => postContentForSemanticAnalysis(data.post_content_token, params.actualUrl));
+    const actualUrl = getActualUrl();
+    if (!params.avoidPostContent && actualUrl && !inIframe() && !isEmpty(data.post_content_token)) {
+      onDocumentReady(() => postContentForSemanticAnalysis(data.post_content_token, actualUrl));
     }
   }
   return adUnits;

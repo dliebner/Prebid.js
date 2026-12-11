@@ -141,6 +141,11 @@ describe('AudienceRun bid adapter tests', function () {
       expect(bid.sizes[0].h).to.be.a('number');
     });
 
+    it('sends the timeout of this auction', function () {
+      const request = spec.buildRequests(bidRequests, { timeout: 1500, refererInfo: { page: 'https://example.com' } });
+      expect(JSON.parse(request.data).timeout).to.equal(1500);
+    });
+
     it('should send GDPR to endpoint and honor gdprApplies value', function () {
       const consentString = 'bogusConsent';
       const bidderRequest = {
@@ -238,7 +243,7 @@ describe('AudienceRun bid adapter tests', function () {
     });
 
     it('should add schain object if available', function() {
-      const bid = Object.assign({}, bidRequest)
+      const bid = Object.assign({}, bidRequest);
       bid.ortb2 = {
         source: {
           ext: {
@@ -274,7 +279,7 @@ describe('AudienceRun bid adapter tests', function () {
           },
         ],
       });
-    })
+    });
   });
 
   describe('interpretResponse', function () {

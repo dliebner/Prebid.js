@@ -1,11 +1,10 @@
 import { expect } from 'chai';
-import { sharethroughAdapterSpec, sharethroughInternal } from 'modules/sharethroughBidAdapter.js';
+import { sharethroughAdapterSpec, sharethroughInternal, getImpIdMap, setIsEqtvTest } from 'modules/sharethroughBidAdapter.js';
 import * as sinon from 'sinon';
 import { newBidder } from 'src/adapters/bidderFactory.js';
 import { config } from 'src/config';
 import * as utils from 'src/utils';
 import * as equativUtils from '../../../libraries/equativUtils/equativUtils.js';
-import { getImpIdMap, setIsEqtvTest } from '../../../modules/sharethroughBidAdapter.js';
 import { deepSetValue } from '../../../src/utils.js';
 
 const spec = newBidder(sharethroughAdapterSpec).getSpec();
@@ -416,8 +415,11 @@ describe('sharethrough adapter spec', function () {
       bidderRequest = {
         refererInfo: {
           ref: 'https://referer.com',
+          topmostLocation: 'https://publisher.example/article',
+          frameLocation: 'https://frame.example/ad?slot=1',
         },
         ortb2: {
+          regs: { coppa: 1 },
           source: {
             tid: 'auction-id',
           },
@@ -509,6 +511,12 @@ describe('sharethrough adapter spec', function () {
             expect(openRtbReq.imp[0].secure).to.equal(expectedImpValues[rIndex].secure);
             expect(openRtbReq.imp[0].bidfloor).to.equal(expectedImpValues[rIndex].bidfloor);
           });
+        });
+
+        it('should fall back to the topmost location from refererInfo, not the frame URL, for site domain and page', () => {
+          const openRtbReq = spec.buildRequests(bidRequests, { ...bidderRequest, refererInfo: { ...bidderRequest.refererInfo, page: null, domain: null } })[0].data;
+          expect(openRtbReq.site.domain).to.equal('publisher.example');
+          expect(openRtbReq.site.page).to.equal('https://publisher.example/article');
         });
 
         it('should have empty eid array if no id is provided', () => {
@@ -603,9 +611,11 @@ describe('sharethrough adapter spec', function () {
 
         describe('coppa', () => {
           it('should populate request accordingly when coppa does not apply', () => {
-            config.setConfig({ coppa: false });
-
-            const openRtbReq = spec.buildRequests(bidRequests, bidderRequest)[0].data;
+            const request = {
+              ...bidderRequest,
+              ortb2: { ...bidderRequest.ortb2, regs: { coppa: 0 } }
+            };
+            const openRtbReq = spec.buildRequests(bidRequests, request)[0].data;
 
             expect(openRtbReq.regs.coppa).to.equal(0);
           });
@@ -963,22 +973,6 @@ describe('sharethrough adapter spec', function () {
         });
       });
 
-      describe('fledge', () => {
-        it('should attach "ae" as a property to the request if 1) fledge auctions are enabled, and 2) request is display (only supporting display for now)', () => {
-          // ASSEMBLE
-          const EXPECTED_AE_VALUE = 1;
-
-          // ACT
-          bidderRequest.paapi = { enabled: true };
-          const builtRequests = spec.buildRequests(bidRequests, bidderRequest);
-          const ACTUAL_AE_VALUE = builtRequests[0].data.imp[0].ext.ae;
-
-          // ASSERT
-          expect(ACTUAL_AE_VALUE).to.equal(EXPECTED_AE_VALUE);
-          expect(builtRequests[1].data.imp[0].ext.ae).to.be.undefined;
-        });
-      });
-
       describe('isEqtvTest', () => {
         it('should set publisher id if equativNetworkId param is present', () => {
           const builtRequest = spec.buildRequests(multiImpBidRequests, bidderRequest)[0];
@@ -1220,53 +1214,6 @@ describe('sharethrough adapter spec', function () {
 
           const resp = spec.interpretResponse(response, request)[0];
           expect(resp.ttl).to.equal(360);
-        });
-
-        it('should return correct properties when fledgeAuctionEnabled is true and isEqtvTest is false', () => {
-          request = spec.buildRequests(bidRequests, bidderRequest)[0];
-          response = {
-            body: {
-              ext: {
-                auctionConfigs: {
-                  key: 'value',
-                },
-              },
-              seatbid: [
-                {
-                  bid: [
-                    {
-                      id: 'abcd1234',
-                      impid: 'aaaabbbbccccdd',
-                      w: 300,
-                      h: 250,
-                      price: 42,
-                      crid: 'creative',
-                      dealid: 'deal',
-                      adomain: ['domain.com'],
-                      adm: 'markup',
-                      exp: -1,
-                    },
-                    {
-                      id: 'efgh5678',
-                      impid: 'ddeeeeffffgggg',
-                      w: 300,
-                      h: 250,
-                      price: 42,
-                      crid: 'creative',
-                      dealid: 'deal',
-                      adomain: ['domain.com'],
-                      adm: 'markup',
-                      exp: -1,
-                    },
-                  ],
-                },
-              ],
-            },
-          };
-
-          const resp = spec.interpretResponse(response, request);
-          expect(resp.bids.length).to.equal(2);
-          expect(resp.paapi).to.deep.equal({ key: 'value' });
         });
       });
 

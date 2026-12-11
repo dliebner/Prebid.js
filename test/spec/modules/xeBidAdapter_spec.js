@@ -1,10 +1,12 @@
-import {expect} from 'chai';
-import {config} from 'src/config.js';
-import {spec} from 'modules/xeBidAdapter.js';
-import {deepClone} from 'src/utils';
-import {getBidFloor} from '../../../libraries/xeUtils/bidderUtils.js';
+import { expect } from 'chai';
+import { config } from 'src/config.js';
+import { spec } from 'modules/xeBidAdapter.js';
+import { deepClone } from 'src/utils';
+import { getBidFloor } from '../../../libraries/xeUtils/bidderUtils.js';
+import sinon from 'sinon';
 
-const ENDPOINT = 'https://pbjs.xe.works/bid';
+const ENDPOINT = 'https://pbjs.xe.works';
+const EU_ENDPOINT = 'https://pbjs-eu.xe.works';
 
 const defaultRequest = {
   tmax: 0,
@@ -49,12 +51,12 @@ defaultRequestVideo.mediaTypes = {
 
 const videoBidderRequest = {
   bidderCode: 'xe',
-  bids: [{mediaTypes: {video: {}}, bidId: 'qwerty'}]
+  bids: [{ mediaTypes: { video: {} }, bidId: 'qwerty' }]
 };
 
 const displayBidderRequest = {
   bidderCode: 'xe',
-  bids: [{bidId: 'qwerty'}]
+  bids: [{ bidId: 'qwerty' }]
 };
 
 describe('xeBidAdapter', () => {
@@ -93,12 +95,70 @@ describe('xeBidAdapter', () => {
       config.resetConfig();
     });
 
+    function stubTimeZone(timeZone) {
+      return sinon.stub(Intl, 'DateTimeFormat').returns({
+        resolvedOptions: () => ({ timeZone })
+      });
+    }
+
     it('should send request with correct structure', function () {
-      const request = spec.buildRequests([defaultRequest], {});
-      expect(request.method).to.equal('POST');
-      expect(request.url).to.equal(ENDPOINT + '/bid');
-      expect(request.options).to.have.property('contentType').and.to.equal('application/json');
-      expect(request).to.have.property('data');
+      const stub = stubTimeZone('America/New_York');
+      try {
+        const request = spec.buildRequests([defaultRequest], {});
+        expect(request.method).to.equal('POST');
+        expect(request.url).to.equal(ENDPOINT + '/bid');
+        expect(request.options?.contentType).to.be.undefined;
+        expect(request).to.have.property('data');
+      } finally {
+        stub.restore();
+      }
+    });
+
+    it('should use EU endpoint if timezone is in Europe', function () {
+      const stub = stubTimeZone('Europe/Berlin');
+      try {
+        expect(spec.buildRequests([defaultRequest], {}).url).to.equal(EU_ENDPOINT + '/bid');
+      } finally {
+        stub.restore();
+      }
+    });
+
+    ['Africa/Lagos', 'Atlantic/Canary', 'Atlantic/Reykjavik'].forEach(timeZone => {
+      it(`should use EU endpoint for ${timeZone}`, function () {
+        const stub = stubTimeZone(timeZone);
+        try {
+          expect(spec.buildRequests([defaultRequest], {}).url).to.equal(EU_ENDPOINT + '/bid');
+        } finally {
+          stub.restore();
+        }
+      });
+    });
+
+    it('should use default endpoint for Atlantic/Bermuda', function () {
+      const stub = stubTimeZone('Atlantic/Bermuda');
+      try {
+        expect(spec.buildRequests([defaultRequest], {}).url).to.equal(ENDPOINT + '/bid');
+      } finally {
+        stub.restore();
+      }
+    });
+
+    it('should use default endpoint if timezone is outside Europe', function () {
+      const stub = stubTimeZone('Asia/Tokyo');
+      try {
+        expect(spec.buildRequests([defaultRequest], {}).url).to.equal(ENDPOINT + '/bid');
+      } finally {
+        stub.restore();
+      }
+    });
+
+    it('should fall back to default endpoint if timezone cannot be resolved', function () {
+      const stub = sinon.stub(Intl, 'DateTimeFormat').throws(new Error('Timezone error'));
+      try {
+        expect(spec.buildRequests([defaultRequest], {}).url).to.equal(ENDPOINT + '/bid');
+      } finally {
+        stub.restore();
+      }
     });
 
     it('should build basic request structure', function () {
@@ -110,7 +170,7 @@ describe('xeBidAdapter', () => {
       expect(request).to.have.property('tz').and.to.equal(new Date().getTimezoneOffset());
       expect(request).to.have.property('bc').and.to.equal(1);
       expect(request).to.have.property('floor').and.to.equal(null);
-      expect(request).to.have.property('banner').and.to.deep.equal({sizes: [[300, 250], [300, 200]]});
+      expect(request).to.have.property('banner').and.to.deep.equal({ sizes: [[300, 250], [300, 200]] });
       expect(request).to.have.property('gdprConsent').and.to.deep.equal({});
       expect(request).to.have.property('userEids').and.to.deep.equal([]);
       expect(request).to.have.property('usPrivacy').and.to.equal('');
@@ -165,6 +225,11 @@ describe('xeBidAdapter', () => {
       expect(location).to.have.property('isAmp').and.to.equal(false);
     });
 
+    it('should send the host of the frame location from refererInfo as whost', function () {
+      const request = JSON.parse(spec.buildRequests([defaultRequest], { refererInfo: { page: 'page', frameLocation: 'https://frame.example:8080/ad?slot=1' } }).data)[0];
+      expect(request.location.whost).to.equal('frame.example:8080');
+    });
+
     it('should build request with ortb2 info', function () {
       const ortb2Request = deepClone(defaultRequest);
       ortb2Request.ortb2 = {
@@ -203,7 +268,7 @@ describe('xeBidAdapter', () => {
 
     it('should build request with valid bidfloor', function () {
       const bfRequest = deepClone(defaultRequest);
-      bfRequest.getFloor = () => ({floor: 5, currency: 'USD'});
+      bfRequest.getFloor = () => ({ floor: 5, currency: 'USD' });
       const request = JSON.parse(spec.buildRequests([bfRequest], {}).data)[0];
       expect(request).to.have.property('floor').and.to.equal(5);
     });
@@ -219,8 +284,8 @@ describe('xeBidAdapter', () => {
     it('should build request with extended ids', function () {
       const idRequest = deepClone(defaultRequest);
       idRequest.userIdAsEids = [
-        {source: 'adserver.org', uids: [{id: 'TTD_ID_FROM_USER_ID_MODULE', atype: 1, ext: {rtiPartner: 'TDID'}}]},
-        {source: 'pubcid.org', uids: [{id: 'pubCommonId_FROM_USER_ID_MODULE', atype: 1}]}
+        { source: 'adserver.org', uids: [{ id: 'TTD_ID_FROM_USER_ID_MODULE', atype: 1, ext: { rtiPartner: 'TDID' } }] },
+        { source: 'pubcid.org', uids: [{ id: 'pubCommonId_FROM_USER_ID_MODULE', atype: 1 }] }
       ];
       const request = JSON.parse(spec.buildRequests([idRequest], {}).data)[0];
       expect(request).to.have.property('userEids').and.deep.equal(idRequest.userIdAsEids);
@@ -272,7 +337,7 @@ describe('xeBidAdapter', () => {
         }
       };
 
-      const validResponse = spec.interpretResponse(serverResponse, {bidderRequest: displayBidderRequest});
+      const validResponse = spec.interpretResponse(serverResponse, { bidderRequest: displayBidderRequest });
       const bid = validResponse[0];
       expect(validResponse).to.be.an('array').that.is.not.empty;
       expect(bid.requestId).to.equal('qwerty');
@@ -281,7 +346,7 @@ describe('xeBidAdapter', () => {
       expect(bid.width).to.equal(300);
       expect(bid.height).to.equal(250);
       expect(bid.ttl).to.equal(600);
-      expect(bid.meta).to.deep.equal({advertiserDomains: ['xe']});
+      expect(bid.meta).to.deep.equal({ advertiserDomains: ['xe'] });
     });
 
     it('should interpret valid banner response', function () {
@@ -302,7 +367,7 @@ describe('xeBidAdapter', () => {
         }
       };
 
-      const validResponseBanner = spec.interpretResponse(serverResponse, {bidderRequest: displayBidderRequest});
+      const validResponseBanner = spec.interpretResponse(serverResponse, { bidderRequest: displayBidderRequest });
       const bid = validResponseBanner[0];
       expect(validResponseBanner).to.be.an('array').that.is.not.empty;
       expect(bid.mediaType).to.equal('banner');
@@ -328,7 +393,7 @@ describe('xeBidAdapter', () => {
         }
       };
 
-      const validResponseBanner = spec.interpretResponse(serverResponse, {bidderRequest: videoBidderRequest});
+      const validResponseBanner = spec.interpretResponse(serverResponse, { bidderRequest: videoBidderRequest });
       const bid = validResponseBanner[0];
       expect(validResponseBanner).to.be.an('array').that.is.not.empty;
       expect(bid.mediaType).to.equal('video');
@@ -344,12 +409,12 @@ describe('xeBidAdapter', () => {
     });
 
     it('should return empty if sync is not allowed', function () {
-      const opts = spec.getUserSyncs({iframeEnabled: false, pixelEnabled: false});
+      const opts = spec.getUserSyncs({ iframeEnabled: false, pixelEnabled: false });
       expect(opts).to.be.an('array').that.is.empty;
     });
 
     it('should allow iframe sync', function () {
-      const opts = spec.getUserSyncs({iframeEnabled: true, pixelEnabled: false}, [{
+      const opts = spec.getUserSyncs({ iframeEnabled: true, pixelEnabled: false }, [{
         body: {
           data: [{
             requestId: 'qwerty',
@@ -368,7 +433,7 @@ describe('xeBidAdapter', () => {
     });
 
     it('should allow pixel sync', function () {
-      const opts = spec.getUserSyncs({iframeEnabled: false, pixelEnabled: true}, [{
+      const opts = spec.getUserSyncs({ iframeEnabled: false, pixelEnabled: true }, [{
         body: {
           data: [{
             requestId: 'qwerty',
@@ -387,7 +452,7 @@ describe('xeBidAdapter', () => {
     });
 
     it('should allow pixel sync and parse consent params', function () {
-      const opts = spec.getUserSyncs({iframeEnabled: false, pixelEnabled: true}, [{
+      const opts = spec.getUserSyncs({ iframeEnabled: false, pixelEnabled: true }, [{
         body: {
           data: [{
             requestId: 'qwerty',
@@ -411,20 +476,20 @@ describe('xeBidAdapter', () => {
 
   describe('getBidFloor', function () {
     it('should return null when getFloor is not a function', () => {
-      const bid = {getFloor: 2};
+      const bid = { getFloor: 2 };
       const result = getBidFloor(bid);
       expect(result).to.be.null;
     });
 
     it('should return null when getFloor doesnt return an object', () => {
-      const bid = {getFloor: () => 2};
+      const bid = { getFloor: () => 2 };
       const result = getBidFloor(bid);
       expect(result).to.be.null;
     });
 
     it('should return null when floor is not a number', () => {
       const bid = {
-        getFloor: () => ({floor: 'string', currency: 'USD'})
+        getFloor: () => ({ floor: 'string', currency: 'USD' })
       };
       const result = getBidFloor(bid);
       expect(result).to.be.null;
@@ -432,7 +497,7 @@ describe('xeBidAdapter', () => {
 
     it('should return null when currency is not USD', () => {
       const bid = {
-        getFloor: () => ({floor: 5, currency: 'EUR'})
+        getFloor: () => ({ floor: 5, currency: 'EUR' })
       };
       const result = getBidFloor(bid);
       expect(result).to.be.null;
@@ -440,10 +505,20 @@ describe('xeBidAdapter', () => {
 
     it('should return floor value when everything is correct', () => {
       const bid = {
-        getFloor: () => ({floor: 5, currency: 'USD'})
+        getFloor: () => ({ floor: 5, currency: 'USD' })
       };
       const result = getBidFloor(bid);
       expect(result).to.equal(5);
     });
+  });
+});
+
+describe('xeBidAdapter consent IDs', function () {
+  it('declares its GVL ID', function () {
+    expect(spec.gvlid).to.equal(1383);
+  });
+
+  it('declares the same GVL ID on its aliases', function () {
+    expect(spec.aliases.find(alias => alias.code === 'xeworks')).to.have.property('gvlid', 1383);
   });
 });

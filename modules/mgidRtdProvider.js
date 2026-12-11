@@ -1,9 +1,10 @@
 import { submodule } from '../src/hook.js';
-import {ajax} from '../src/ajax.js';
-import {deepAccess, logError, logInfo, mergeDeep} from '../src/utils.js';
-import {getStorageManager} from '../src/storageManager.js';
-import {getRefererInfo} from '../src/refererDetection.js';
-import {MODULE_TYPE_RTD} from '../src/activities/modules.js';
+import { ajax } from '../src/ajax.js';
+import { deepAccess, logError, logInfo, mergeDeep } from '../src/utils.js';
+import { getStorageManager } from '../src/storageManager.js';
+import { getRefererInfo } from '../src/refererDetection.js';
+import { activityParams } from '../src/activities/activityParams.js';
+import { MODULE_TYPE_RTD } from '../src/activities/modules.js';
 
 /**
  * @typedef {import('../modules/rtdModule/index.js').RtdSubmodule} RtdSubmodule
@@ -13,7 +14,7 @@ const MODULE_NAME = 'realTimeData';
 const SUBMODULE_NAME = 'mgid';
 const MGID_RTD_API_URL = 'https://servicer.mgid.com/sda';
 const MGUID_LOCAL_STORAGE_KEY = 'mguid';
-const ORTB2_NAME = 'www.mgid.com'
+const ORTB2_NAME = 'www.mgid.com';
 
 const GVLID = 358;
 /** @type {?Object} */
@@ -127,7 +128,7 @@ function getBidRequestData(reqBidsConfigObj, onDone, moduleConfig, userConsent) 
 }
 
 function getContextUrl() {
-  const refererInfo = getRefererInfo();
+  const refererInfo = getRefererInfo(activityParams(MODULE_TYPE_RTD, SUBMODULE_NAME));
 
   let resultUrl = refererInfo.canonicalUrl || refererInfo.topmostLocation;
 
@@ -155,7 +156,7 @@ function getDataForMerge(responseData) {
   if (responseData.siteSegtax) {
     siteData.ext = {
       segtax: responseData.siteSegtax
-    }
+    };
   }
 
   if (responseData.userSegments) {
@@ -164,7 +165,7 @@ function getDataForMerge(responseData) {
   if (responseData.userSegtax) {
     userData.ext = {
       segtax: responseData.userSegtax
-    }
+    };
   }
 
   const result = {};
@@ -173,13 +174,13 @@ function getDataForMerge(responseData) {
       content: {
         data: [siteData],
       }
-    }
+    };
   }
 
   if (userData.segment || userData.ext) {
     result.user = {
       data: [userData],
-    }
+    };
   }
 
   return result;

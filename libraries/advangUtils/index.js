@@ -1,6 +1,6 @@
 import { generateUUID, isFn, parseSizesInput, parseUrl } from '../../src/utils.js';
-import { getDNT as getNavigatorDNT } from '../dnt/index.js';
 import { config } from '../../src/config.js';
+import { getDNT } from '../dnt/index.js';
 
 export const DEFAULT_MIMES = ['video/mp4', 'application/javascript'];
 
@@ -46,10 +46,6 @@ export function isConnectedTV() {
   return (/(smart[-]?tv|hbbtv|appletv|googletv|hdmi|netcast\.tv|viera|nettv|roku|\bdtv\b|sonydtv|inettvbrowser|\btv\b)/i).test(navigator.userAgent);
 }
 
-export function getDoNotTrack(win = typeof window !== 'undefined' ? window : undefined) {
-  return getNavigatorDNT(win);
-}
-
 export function findAndFillParam(o, key, value) {
   try {
     if (typeof value === 'function') {
@@ -87,7 +83,7 @@ export function getFirstSize(sizes) {
 
 export function parseSizes(sizes) {
   return parseSizesInput(sizes).map(size => {
-    const [ width, height ] = size.split('x');
+    const [width, height] = size.split('x');
     return {
       w: parseInt(width, 10) || undefined,
       h: parseInt(height, 10) || undefined
@@ -107,8 +103,29 @@ export function getTopWindowReferrer(bidderRequest) {
   return bidderRequest?.refererInfo?.ref || '';
 }
 
+/**
+ * Parses the page URL of the request: `refererInfo.page`, or `refererInfo.topmostLocation` when there is no page.
+ * `topmostLocation` is a raw browser URL, so it is parsed without decoding the whole URL (a literal `%` would throw).
+ * A missing URL is not resolved against the document, which would give the URL of the frame Prebid runs in.
+ * Without a URL the protocol is unknown, so it reports https and callers keep requiring secure creatives.
+ */
+export function parsePageUrl(refererInfo, options = {}) {
+  if (refererInfo?.page) return parseUrl(refererInfo.page, options);
+  if (refererInfo?.topmostLocation) return parseUrl(refererInfo.topmostLocation, { ...options, noDecodeWholeURL: true });
+  return {
+    href: '',
+    protocol: 'https',
+    hostname: '',
+    port: 0,
+    pathname: '/',
+    search: options.decodeSearchAsString ? '' : {},
+    hash: '',
+    host: ''
+  };
+}
+
 export function getTopWindowLocation(bidderRequest) {
-  return parseUrl(bidderRequest?.refererInfo?.page, {decodeSearchAsString: true});
+  return parsePageUrl(bidderRequest?.refererInfo, { decodeSearchAsString: true });
 }
 
 export function getVideoTargetingParams(bid, VIDEO_TARGETING) {
@@ -117,12 +134,12 @@ export function getVideoTargetingParams(bid, VIDEO_TARGETING) {
   Object.keys(Object(bid.mediaTypes.video))
     .filter(key => !excludeProps.includes(key))
     .forEach(key => {
-      result[ key ] = bid.mediaTypes.video[ key ];
+      result[key] = bid.mediaTypes.video[key];
     });
   Object.keys(Object(bid.params.video))
     .filter(key => VIDEO_TARGETING.includes(key))
     .forEach(key => {
-      result[ key ] = bid.params.video[ key ];
+      result[key] = bid.params.video[key];
     });
   return result;
 }
@@ -131,7 +148,7 @@ export function createRequestData(bid, bidderRequest, isVideo, getBidParam, getS
   const topLocation = getTopWindowLocation(bidderRequest);
   const topReferrer = getTopWindowReferrer(bidderRequest);
   const paramSize = getBidParam(bid, 'size');
-  let sizes = [];
+  let sizes;
   const coppa = config.getConfig('coppa');
 
   if (typeof paramSize !== 'undefined' && paramSize !== '') {
@@ -145,7 +162,7 @@ export function createRequestData(bid, bidderRequest, isVideo, getBidParam, getS
   const o = {
     'device': {
       'langauge': (global.navigator.language).split('-')[0],
-      'dnt': getDoNotTrack(global) ? 1 : 0,
+      'dnt': getDNT() ? 1 : 0,
       'devicetype': isMobile() ? 4 : isConnectedTV() ? 3 : 2,
       'js': 1,
       'os': getOsVersion()
@@ -170,11 +187,7 @@ export function createRequestData(bid, bidderRequest, isVideo, getBidParam, getS
   o.site['ref'] = topReferrer;
   o.site['mobile'] = isMobile() ? 1 : 0;
   const secure = topLocation.protocol.indexOf('https') === 0 ? 1 : 0;
-  o.device['dnt'] = getDoNotTrack(global) ? 1 : 0;
-
-  findAndFillParam(o.site, 'name', function() {
-    return global.top.document.title;
-  });
+  o.device['dnt'] = getDNT() ? 1 : 0;
 
   findAndFillParam(o.device, 'h', function() {
     return global.screen.height;
@@ -215,13 +228,13 @@ export function createRequestData(bid, bidderRequest, isVideo, getBidParam, getS
   }
 
   if (coppa) {
-    o.regs.ext = {'coppa': 1};
+    o.regs.ext = { 'coppa': 1 };
   }
 
   if (bidderRequest && bidderRequest.gdprConsent) {
     const { gdprApplies, consentString } = bidderRequest.gdprConsent;
-    o.regs.ext = {'gdpr': gdprApplies ? 1 : 0};
-    o.user.ext = {'consent': consentString};
+    o.regs.ext = { 'gdpr': gdprApplies ? 1 : 0 };
+    o.user.ext = { 'consent': consentString };
   }
 
   return o;

@@ -4,15 +4,17 @@ import { registerBidder } from '../src/adapters/bidderFactory.js';
 import { config } from '../src/config.js';
 import { BANNER } from '../src/mediaTypes.js';
 import { parseUserAgentDetailed } from '../libraries/userAgentUtils/detailed.js';
-import {tryAppendQueryString} from '../libraries/urlUtils/urlUtils.js';
+import { tryAppendQueryString } from '../libraries/urlUtils/urlUtils.js';
 
 const BIDDER_CODE = 'adWMG';
+const GVLID = 959;
 const ENDPOINT = 'https://hb.adwmg.com/hb';
 let SYNC_ENDPOINT = 'https://hb.adwmg.com/cphb.html?';
 
 export const spec = {
   code: BIDDER_CODE,
-  aliases: ['wmg'],
+  gvlid: GVLID,
+  aliases: [{ code: 'wmg', gvlid: GVLID }],
   supportedMediaTypes: [BANNER],
   isBidRequestValid: (bid) => {
     if (!(bid.params.publisherId)) {
@@ -36,7 +38,7 @@ export const spec = {
         if (isNaN(parseFloat(value))) {
           return 0;
         } else return parseFloat(value);
-      }
+      };
 
       const adUnit = {
         code: bidRequest.adUnitCode,
@@ -83,12 +85,6 @@ export const spec = {
         request.uspConsent = bidderRequest.uspConsent;
       }
  */
-      if (bidRequest.userId && bidRequest.userId.pubcid) {
-        request.userId = {
-          pubcid: bidRequest.userId.pubcid
-        };
-      }
-
       if (debug) {
         request.debug = debug;
       }
@@ -97,7 +93,7 @@ export const spec = {
         method: 'POST',
         url: ENDPOINT,
         data: JSON.stringify(request)
-      }
+      };
     });
   },
   interpretResponse: (serverResponse) => {

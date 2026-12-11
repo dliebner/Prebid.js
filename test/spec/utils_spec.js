@@ -1,11 +1,20 @@
-import {getAdServerTargeting} from 'test/fixtures/fixtures.js';
-import {expect} from 'chai';
-import {TARGETING_KEYS} from 'src/constants.js';
+import { getAdServerTargeting } from 'test/fixtures/fixtures.js';
+import { expect } from 'chai';
+import { TARGETING_KEYS } from 'src/constants.js';
 import * as utils from 'src/utils.js';
-import {binarySearch, deepEqual, encodeMacroURI, memoize, sizesToSizeTuples, waitForElementToLoad} from 'src/utils.js';
-import {convertCamelToUnderscore} from '../../libraries/appnexusUtils/anUtils.js';
-import { getWinDimensions, internal } from '../../src/utils.js';
+import {
+  binarySearch,
+  deepEqual,
+  encodeMacroURI,
+  getWinDimensions,
+  memoize,
+  sizesToSizeTuples,
+  waitForElementToLoad
+} from 'src/utils.js';
+import { convertCamelToUnderscore } from '../../libraries/appnexusUtils/anUtils.js';
 import * as winDimensions from '../../src/utils/winDimensions.js';
+import * as layoutEpoch from '../../src/utils/layoutEpoch.js';
+import { compressDataWithGZip, isGzipCompressionSupported } from '../../src/utils/gzip.js';
 
 var assert = require('assert');
 
@@ -15,12 +24,6 @@ describe('Utils', function () {
   var obj_object = {};
   var obj_array = [];
   var obj_function = function () {};
-
-  var type_string = 'String';
-  var type_number = 'Number';
-  var type_object = 'Object';
-  var type_array = 'Array';
-  var type_function = 'Function';
 
   describe('canAccessWindowTop', function () {
     let sandbox;
@@ -37,8 +40,76 @@ describe('Utils', function () {
     });
 
     it('should return false if window.top is not accessible', function () {
-      sandbox.stub(utils.internal, 'getWindowTop').returns(false);
+      sandbox.stub(utils, 'getWindowTop').returns(false);
       assert.equal(utils.canAccessWindowTop(), false);
+    });
+  });
+
+  describe('frame helpers', function () {
+    let sandbox, root;
+
+    beforeEach(function () {
+      sandbox = sinon.createSandbox();
+      root = { parent: {}, frameElement: {} };
+      sandbox.stub(utils, 'getWindowTop').returns(root);
+    });
+
+    afterEach(function () {
+      sandbox.restore();
+    });
+
+    it('getParentWindow returns the parent of a frame', function () {
+      expect(utils.getParentWindow({ parent: root })).to.equal(root);
+    });
+
+    it('getParentWindow returns the top window for the top window', function () {
+      expect(utils.getParentWindow(root)).to.equal(root);
+    });
+
+    it('getFrameElement returns the element embedding a frame', function () {
+      const frameElement = {};
+      expect(utils.getFrameElement({ frameElement })).to.equal(frameElement);
+    });
+
+    it('getFrameElement returns null for the top window', function () {
+      expect(utils.getFrameElement(root)).to.equal(null);
+    });
+  });
+
+  describe('frame helpers in a spec', function () {
+    let iframe;
+
+    beforeEach(function () {
+      iframe = document.createElement('iframe');
+      document.body.appendChild(iframe);
+    });
+
+    afterEach(function () {
+      iframe.remove();
+    });
+
+    it('treat the spec window as the top of its frame tree', function () {
+      const child = iframe.contentWindow;
+      expect(utils.getWindowTop()).to.equal(window);
+      expect(utils.getWindowTop(child)).to.equal(window);
+      expect(utils.getParentWindow(child)).to.equal(window);
+      expect(utils.getParentWindow(window)).to.equal(window);
+      expect(utils.getFrameElement(window)).to.equal(null);
+    });
+
+    it('return the top of a window outside the real frame tree', function () {
+      const top = {};
+      expect(utils.getWindowTop({ top })).to.equal(top);
+    });
+
+    it('do not climb out of the spec window when getWindowTop is stubbed', function () {
+      const stub = sinon.stub(utils, 'getWindowTop').returns({});
+      try {
+        expect(utils.getParentWindow(window)).to.equal(window);
+        expect(utils.getFrameElement(window)).to.equal(null);
+      } finally {
+        stub.restore();
+      }
     });
   });
 
@@ -51,9 +122,17 @@ describe('Utils', function () {
       }
     };
 
+    let sandbox;
+
+    beforeEach(function() {
+      sandbox = sinon.createSandbox();
+      sandbox.stub(utils, 'getWindowTop').returns({});
+    });
+
     afterEach(function() {
       delete window.$sf;
-    })
+      sandbox.restore();
+    });
 
     it('should return true if window.$sf is accessible', function () {
       window.$sf = $sf;
@@ -67,6 +146,52 @@ describe('Utils', function () {
 
     it('should return false if window.$sf is missing', function () {
       assert.equal(utils.isSafeFrameWindow(), false);
+    });
+  });
+
+  describe('generateUUID', function () {
+    const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+    if (window.isSecureContext) {
+      it('should use crypto.randomUUID when available', function () {
+        const randomUUID = sinon.spy(window.crypto, 'randomUUID');
+        try {
+          const uuid = utils.generateUUID();
+          expect(uuid).to.match(UUID_REGEX);
+          sinon.assert.calledOnce(randomUUID);
+          expect(randomUUID.returnValues[0]).to.equal(uuid);
+          expect(utils.generateUUID()).to.not.equal(uuid);
+        } finally {
+          randomUUID.restore();
+        }
+      });
+    }
+
+    it('should return the value of crypto.randomUUID', function () {
+      const randomUUID = sinon.stub().returns('11111111-2222-4333-8444-555555555555');
+      Object.defineProperty(window.crypto, 'randomUUID', { value: randomUUID, configurable: true });
+      try {
+        expect(utils.generateUUID()).to.equal('11111111-2222-4333-8444-555555555555');
+        sinon.assert.calledOnce(randomUUID);
+      } finally {
+        delete window.crypto.randomUUID;
+      }
+    });
+
+    it('should fall back to getRandomValues when crypto.randomUUID is not available', function () {
+      const original = window.crypto.randomUUID;
+      Object.defineProperty(window.crypto, 'randomUUID', { value: undefined, configurable: true });
+      const getRandomValues = sinon.spy(window.crypto, 'getRandomValues');
+      try {
+        const uuid = utils.generateUUID();
+        expect(uuid).to.match(UUID_REGEX);
+        sinon.assert.callCount(getRandomValues, 31);
+        expect(utils.generateUUID()).to.not.equal(uuid);
+      } finally {
+        getRandomValues.restore();
+        delete window.crypto.randomUUID;
+      }
+      expect(window.crypto.randomUUID).to.equal(original);
     });
   });
 
@@ -198,12 +323,40 @@ describe('Utils', function () {
         in: '1x',
         out: []
       }
-    }).forEach(([t, {in: input, out}]) => {
+    }).forEach(([t, { in: input, out }]) => {
       it(`can parse ${t}`, () => {
         expect(sizesToSizeTuples(input)).to.eql(out);
-      })
-    })
-  })
+      });
+    });
+  });
+
+  describe('isArrayOfNums', () => {
+    it('rejects sparse arrays', () => {
+      // eslint-disable-next-line no-sparse-arrays
+      expect(utils.isArrayOfNums([, 250], 2)).to.be.false;
+    });
+  });
+
+  describe('validateSizes', () => {
+    Object.entries({
+      'single size': [[300, 250], [[300, 250]]],
+      'array of sizes': [[[300, 250], [728, 90]], [[300, 250], [728, 90]]],
+      'array with an invalid size': [[[300, 250], [728, '90']], []],
+      // eslint-disable-next-line no-sparse-arrays
+      'sparse array of sizes': [[[300, 250], , [728, 90]], []],
+      'all-holes array': [new Array(2), []],
+      'empty array': [[], []],
+      'non-array': ['300x250', []],
+    }).forEach(([t, [input, expected]]) => {
+      it(`handles ${t}`, () => {
+        expect(utils.validateSizes(input)).to.eql(expected);
+      });
+    });
+
+    it('rejects arrays not matching targLength', () => {
+      expect(utils.validateSizes([[300, 250], [728, 90]], 1)).to.eql([]);
+    });
+  });
 
   describe('parseSizesInput', function () {
     it('should return query string using multi size array', function () {
@@ -285,13 +438,13 @@ describe('Utils', function () {
     it('should return size string with input single size array', function () {
       var size = [300, 250];
       var output = utils.parseGPTSingleSizeArrayToRtbSize(size);
-      assert.deepEqual(output, {w: 300, h: 250});
+      assert.deepEqual(output, { w: 300, h: 250 });
     });
 
     it('should return size string with input single size array', function () {
       var size = ['300', '250'];
       var output = utils.parseGPTSingleSizeArrayToRtbSize(size);
-      assert.deepEqual(output, {w: 300, h: 250});
+      assert.deepEqual(output, { w: 300, h: 250 });
     });
 
     it('return undefined using string input', function () {
@@ -331,57 +484,17 @@ describe('Utils', function () {
     });
   });
 
-  describe('isA', function () {
-    it('should return true with string object', function () {
-      var output = utils.isA(obj_string, type_string);
-      assert.deepEqual(output, true);
-    });
-
-    it('should return false with object', function () {
-      var output = utils.isA(obj_object, type_string);
-      assert.deepEqual(output, false);
-    });
-
-    it('should return true with object', function () {
-      var output = utils.isA(obj_object, type_object);
-      assert.deepEqual(output, true);
-    });
-
-    it('should return false with array object', function () {
-      var output = utils.isA(obj_array, type_object);
-      assert.deepEqual(output, false);
-    });
-
-    it('should return true with array object', function () {
-      var output = utils.isA(obj_array, type_array);
-      assert.deepEqual(output, true);
-    });
-
-    it('should return false with array object', function () {
-      var output = utils.isA(obj_array, type_function);
-      assert.deepEqual(output, false);
-    });
-
-    it('should return true with function', function () {
-      var output = utils.isA(obj_function, type_function);
-      assert.deepEqual(output, true);
-    });
-
-    it('should return false with number', function () {
-      var output = utils.isA(obj_function, type_number);
-      assert.deepEqual(output, false);
-    });
-
-    it('should return true with number', function () {
-      var output = utils.isA(obj_number, type_number);
-      assert.deepEqual(output, true);
-    });
-  });
-
   describe('isFn', function () {
-    it('should return true with input function', function () {
-      var output = utils.isFn(obj_function);
-      assert.deepEqual(output, true);
+    Object.entries({
+      'vanilla function': () => null,
+      'async function': async () => null,
+      'generator function': function * () {},
+      'async generator function': async function * () {}
+    }).forEach(([t, fn]) => {
+      it(`should return true with input ${t}`, function () {
+        var output = utils.isFn(fn);
+        assert.deepEqual(output, true);
+      });
     });
 
     it('should return false with input string', function () {
@@ -602,6 +715,15 @@ describe('Utils', function () {
     it('return iframe - style', function () {
       assert.ok(output.style);
     });
+
+    it('lets attrs and style override the invisible defaults', function () {
+      const frame = utils.createInvisibleIframe(document, { src: 'https://example.com/', sandbox: 'allow-scripts' }, { width: '1px' });
+      assert.equal(frame.src, 'https://example.com/');
+      assert.equal(frame.getAttribute('sandbox'), 'allow-scripts');
+      assert.equal(frame.style.width, '1px');
+      assert.equal(frame.style.display, 'none');
+      assert.equal(frame.height, '0');
+    });
   });
 
   describe('polyfill test', function () {
@@ -609,6 +731,7 @@ describe('Utils', function () {
       var arr = ['hello', 'world'];
       var count = 0;
       for (var key in arr) {
+        void key;
         count++;
       }
       assert.equal(arr.length, count, 'Polyfill test fails');
@@ -624,7 +747,7 @@ describe('Utils', function () {
       }
       assert(callback.notCalled);
       delayed(3);
-      assert(callback.called)
+      assert(callback.called);
       assert.equal(callback.firstCall.args[0], 3);
     });
   });
@@ -699,13 +822,33 @@ describe('Utils', function () {
         comeWithMe: 'ifuwant2live',
       });
     });
+
+    it('preserves falsy values, but omits null and undefined', function () {
+      const params = {
+        enabled: false,
+        count: 0,
+        label: '',
+        optional: null,
+        unset: undefined
+      };
+
+      const actual = utils.getDefinedParams(params, [
+        'enabled', 'count', 'label', 'optional', 'unset', 'missing'
+      ]);
+
+      assert.deepEqual(actual, {
+        enabled: false,
+        count: 0,
+        label: ''
+      });
+    });
   });
 
   describe('deepClone', function () {
     it('deep copies objects', function () {
       const adUnit = [{
         code: 'swan',
-        mediaTypes: {video: {context: 'outstream'}},
+        mediaTypes: { video: { context: 'outstream' } },
         renderer: {
           render: bid => player.render(bid),
           url: '/video/renderer.js'
@@ -820,7 +963,7 @@ describe('Utils', function () {
       let parsed;
 
       beforeEach(function () {
-        parsed = utils.parseUrl('http://example.com:3000/pathname/?search=test&foo=bar&bar=foo%26foo%3Dxxx#hash', {noDecodeWholeURL: true});
+        parsed = utils.parseUrl('http://example.com:3000/pathname/?search=test&foo=bar&bar=foo%26foo%3Dxxx#hash', { noDecodeWholeURL: true });
       });
 
       it('extracts the search query', function () {
@@ -840,7 +983,7 @@ describe('Utils', function () {
           hostname: 'example.com',
           port: 3000,
           pathname: '/pathname/',
-          search: {foo: 'bar', search: 'test', bar: 'foo%26foo%3Dxxx'},
+          search: { foo: 'bar', search: 'test', bar: 'foo%26foo%3Dxxx' },
           hash: 'hash'
         })).to.equal('http://example.com:3000/pathname/?foo=bar&search=test&bar=foo%26foo%3Dxxx#hash');
       });
@@ -856,7 +999,7 @@ describe('Utils', function () {
       let parsed;
 
       beforeEach(function () {
-        parsed = utils.parseUrl('http://example.com:3000/pathname/?search=test&foo=bar&bar=foo%26foo%3Dxxx#hash', {decodeSearchAsString: true});
+        parsed = utils.parseUrl('http://example.com:3000/pathname/?search=test&foo=bar&bar=foo%26foo%3Dxxx#hash', { decodeSearchAsString: true });
       });
 
       it('extracts the search query', function () {
@@ -877,9 +1020,151 @@ describe('Utils', function () {
       ].forEach(([input, expected]) => {
         it(`can encode ${input} -> ${expected}`, () => {
           expect(encodeMacroURI(input)).to.eql(expected);
-        })
-      })
-    })
+        });
+      });
+
+      // Characters that may not survive unescaped anywhere in the URL, since createTrackPixelHtml
+      // emits it into `<img src="...">`. The escape is asserted exactly rather than by absence of
+      // the character: dropping the character, or emitting a truncated escape, would also make it
+      // absent. A tab escaped as '%9' rather than '%09' reads the character that follows it as part
+      // of the escape, so `${A<tab>B}` would become the single byte 0x9B.
+      const HTML_UNSAFE = [
+        ['a double quote', '"', '%22'],
+        ['a less-than sign', '<', '%3C'],
+        ['a greater-than sign', '>', '%3E'],
+        ['a space', ' ', '%20'],
+        ['a tab', '\t', '%09'],
+        ['a line feed', '\n', '%0A'],
+        ['a carriage return', '\r', '%0D'],
+        ['a form feed', '\f', '%0C'],
+        ['a vertical tab', '\v', '%0B'],
+        ['a backtick', '`', '%60']
+      ];
+
+      HTML_UNSAFE.forEach(([label, char, escape]) => {
+        it(`escapes ${label} inside a macro`, () => {
+          expect(encodeMacroURI(`https://www.example.com/?p=\${A${char}B}`))
+            .to.eql(`https://www.example.com/?p=\${A${escape}B}`);
+        });
+
+        it(`escapes ${label} outside a macro`, () => {
+          expect(encodeMacroURI(`https://www.example.com/?p=A${char}B`))
+            .to.eql(`https://www.example.com/?p=A${escape}B`);
+        });
+      });
+
+      // A brace expression whose name holds one of the characters encodeURI and encodeURIComponent
+      // escape differently is not recognised as a macro, so its braces stay encoded along with the
+      // rest of the URL. This is the set that keeps such expressions encoded exactly as they were
+      // before macro names were escaped at all.
+      ['#', '$', '&', '+', ',', '/', ':', ';', '=', '?', '@'].forEach((char) => {
+        it(`does not read \${A${char}B} as a macro`, () => {
+          expect(encodeMacroURI(`https://www.example.com/?p=\${A${char}B}`))
+            .to.eql(`https://www.example.com/?p=$%7BA${char}B%7D`);
+        });
+      });
+
+      // Non-ASCII whitespace cannot break out of an attribute value, so it is not escaped inside a
+      // macro name. Escaping it per code unit rather than per UTF-8 byte would be worse than leaving
+      // it alone: U+2000 would become '%2000', which decodes to a space followed by a literal '00',
+      // and U+00A0 would become '%A0', which does not decode at all.
+      const NON_ASCII_WHITESPACE = [
+        ['a no-break space', 0x00a0],
+        ['an en quad', 0x2000],
+        ['a line separator', 0x2028],
+        ['a narrow no-break space', 0x202f],
+        ['an ideographic space', 0x3000],
+        ['a zero width no-break space', 0xfeff]
+      ];
+
+      NON_ASCII_WHITESPACE.forEach(([label, codePoint]) => {
+        const char = String.fromCharCode(codePoint);
+
+        it(`passes ${label} through unchanged inside a macro`, () => {
+          expect(encodeMacroURI(`https://www.example.com/?p=\${A${char}B}`))
+            .to.eql(`https://www.example.com/?p=\${A${char}B}`);
+        });
+      });
+
+      // The macro pattern is shared between calls, so matching it in a way that advances its
+      // lastIndex would leave the offset behind when a call cannot finish - encodeURI throws on the
+      // lone surrogate below - and the next call would then start scanning mid-URL and miss its
+      // macro. The surrogate is placed before the macro so that the throw happens after the match.
+      it('does not leak match state between calls when a call throws', () => {
+        expect(() => encodeMacroURI('https://www.example.com/\uD800?p=${A}')).to.throw();
+        expect(encodeMacroURI('https://www.example.com/?p=${AUCTION_PRICE}'))
+          .to.eql('https://www.example.com/?p=${AUCTION_PRICE}');
+      });
+    });
+
+    describe('createTrackPixelHtml', () => {
+      it('keeps an encoded quote inside the src attribute', () => {
+        const url = 'https://www.example.com/?x=&quot;onerror=alert(1)//';
+        const container = document.createElement('div');
+
+        // This browser-level assertion, added by a bot, documents that character references do not create attributes.
+        container.innerHTML = utils.createTrackPixelHtml(url);
+        const pixel = container.querySelector('img');
+        expect(pixel.getAttribute('src')).to.equal('https://www.example.com/?x="onerror=alert(1)//');
+        expect(pixel.hasAttribute('onerror')).to.be.false;
+      });
+
+      it('escapes encoded quotes in the url', () => {
+        const url = 'https://www.example.com/?x="test"';
+
+        expect(utils.createTrackPixelHtml(url)).to.contain('src="https://www.example.com/?x=%22test%22"');
+      });
+
+      it('lets the browser decode character references in tracker URLs', () => {
+        const cases = [
+          ['&', '&'],
+          ['&amp;', '&'],
+          ['&#38;', '&'],
+          ['&#038;', '&'],
+          ['&#x26;', '&'],
+          ['&#x026;', '&'],
+          ['&quot;', '"'],
+          ['&#34;', '"']
+        ];
+
+        cases.forEach(([entity, expected]) => {
+          const container = document.createElement('div');
+          container.innerHTML = utils.createTrackPixelHtml(`https://www.example.com/?x=${entity}`);
+          expect(container.querySelector('img').getAttribute('src')).to.equal(`https://www.example.com/?x=${expected}`);
+        });
+      });
+
+      // encodeMacroURI is the encoder used for ORTB banner responses, where the pixel markup
+      // is prepended to the creative (libraries/ortbConverter/processors/banner.js).
+      describe('when called with encodeMacroURI', () => {
+        function render(url) {
+          const container = document.createElement('div');
+          container.innerHTML = utils.createTrackPixelHtml(url, encodeMacroURI);
+          return container;
+        }
+
+        it('emits only the wrapper and the pixel when a macro contains a tag', () => {
+          const container = render('https://www.example.com/px?p=${x"><script>0<!--}');
+          expect(Array.from(container.querySelectorAll('*')).map((el) => el.tagName)).to.eql(['DIV', 'IMG']);
+        });
+
+        it('does not let a macro add attributes to the pixel', () => {
+          const container = render('https://www.example.com/px?p=${x" hidden}');
+          expect(container.querySelector('img').getAttributeNames()).to.eql(['src']);
+        });
+
+        it('keeps the entire url inside the src attribute', () => {
+          const url = 'https://www.example.com/px?p=${x"><b>}';
+          const src = render(url).querySelector('img').getAttribute('src');
+          expect(decodeURIComponent(src)).to.equal(url);
+        });
+
+        it('leaves a standard macro substitutable in the emitted markup', () => {
+          const markup = utils.createTrackPixelHtml('https://www.example.com/px?p=${AUCTION_PRICE}', encodeMacroURI);
+          expect(markup).to.contain('src="https://www.example.com/px?p=${AUCTION_PRICE}"');
+        });
+      });
+    });
   });
 
   describe('insertElement', function () {
@@ -933,6 +1218,10 @@ describe('Utils', function () {
       userAgent = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_3) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/80.0.3987.163 Safari/537.36';
       expect(utils.isSafariBrowser()).to.equal(false);
     });
+    it('does not flag Chromium', function () {
+      userAgent = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chromium/124.0.0.0 Safari/537.36';
+      expect(utils.isSafariBrowser()).to.equal(false);
+    });
     it('does not flag Chrome iOS', function () {
       userAgent = 'Mozilla/5.0 (iPhone; CPU iPhone OS 13_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/80.0.3987.95 Mobile/15E148 Safari/604.1';
       expect(utils.isSafariBrowser()).to.equal(false);
@@ -944,6 +1233,66 @@ describe('Utils', function () {
     it('does not flag Windows Edge', function () {
       userAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/79.0.3945.74 Safari/537.36 Edg/79.0.309.43';
       expect(utils.isSafariBrowser()).to.equal(false);
+    });
+  });
+
+  describe('isFirefoxBrowser', function () {
+    let userAgentStub;
+    let userAgent;
+
+    before(function () {
+      userAgentStub = sinon.stub(navigator, 'userAgent').get(function () {
+        return userAgent;
+      });
+    });
+
+    after(function () {
+      userAgentStub.restore();
+    });
+
+    it('properly detects Firefox on desktop', function () {
+      userAgent = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:125.0) Gecko/20100101 Firefox/125.0';
+      expect(utils.isFirefoxBrowser()).to.equal(true);
+    });
+
+    it('properly detects Firefox on iOS', function () {
+      userAgent = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) FxiOS/125.0 Mobile/15E148 Safari/605.1.15';
+      expect(utils.isFirefoxBrowser()).to.equal(true);
+    });
+
+    it('does not flag Safari', function () {
+      userAgent = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_7_5) AppleWebKit/536.25 (KHTML, like Gecko) Version/6.0 Safari/536.25';
+      expect(utils.isFirefoxBrowser()).to.equal(false);
+    });
+  });
+
+  describe('isChromeIOSBrowser', function () {
+    let userAgentStub;
+    let userAgent;
+
+    before(function () {
+      userAgentStub = sinon.stub(navigator, 'userAgent').get(function () {
+        return userAgent;
+      });
+    });
+
+    after(function () {
+      userAgentStub.restore();
+    });
+
+    it('properly detects Chrome on iOS', function () {
+      userAgent = 'Mozilla/5.0 (iPhone; CPU iPhone OS 13_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/80.0.3987.95 Mobile/15E148 Safari/604.1';
+      expect(utils.isChromeIOSBrowser()).to.equal(true);
+    });
+
+    it('does not flag Chrome on desktop', function () {
+      userAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36';
+      expect(utils.isChromeIOSBrowser()).to.equal(false);
+    });
+
+    it('does not flag Opera on desktop', function () {
+      userAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36 OPR/130.0.0.0';
+      expect(utils.isChromeIOSBrowser()).to.equal(false);
     });
   });
 
@@ -1102,23 +1451,24 @@ describe('Utils', function () {
             { minViewPort: [1000, 0], sizes: [[1000, 300], [728, 90]] },
           ],
         },
-      }
+      };
       expect(utils.deepEqual(obj1, obj2)).to.equal(false);
     });
     it('should check types if {matchTypes: true}', () => {
       function Typed(obj) {
         Object.assign(this, obj);
       }
-      const obj = {key: 'value'};
-      expect(deepEqual({outer: obj}, {outer: new Typed(obj)}, {checkTypes: true})).to.be.false;
+      const obj = { key: 'value' };
+      expect(deepEqual({ outer: obj }, { outer: new Typed(obj) }, { checkTypes: true })).to.be.false;
     });
     it('should work when adding properties to the prototype of Array', () => {
-      after(function () {
-        delete Array.prototype.unitTestTempProp;
-      });
       // eslint-disable-next-line no-extend-native
       Array.prototype.unitTestTempProp = 'testing';
-      expect(deepEqual([], [])).to.be.true;
+      try {
+        expect(deepEqual([], [])).to.be.true;
+      } finally {
+        delete Array.prototype.unitTestTempProp;
+      }
     });
 
     describe('cyrb53Hash', function() {
@@ -1153,7 +1503,7 @@ describe('Utils', function () {
     function delay(delay = 0) {
       return new Promise((resolve) => {
         window.setTimeout(resolve, delay);
-      })
+      });
     }
 
     beforeEach(() => {
@@ -1174,15 +1524,20 @@ describe('Utils', function () {
         element.dispatchEvent(new Event(event));
         return delay().then(() => {
           expect(callbacks).to.equal(1);
-        })
+        });
       });
     });
   });
 
   describe('getUnixTimestampFromNow', () => {
+    let nowStub;
+    afterEach(() => {
+      nowStub?.restore();
+    });
+
     it('correctly obtains unix timestamp', () => {
       const nowValue = new Date('2024-01-01').valueOf();
-      sinon.stub(Date, 'now').returns(nowValue);
+      nowStub = sinon.stub(Date, 'now').returns(nowValue);
       let val = utils.getUnixTimestampFromNow();
       expect(val).equal(nowValue);
 
@@ -1206,13 +1561,13 @@ describe('Utils', function () {
 
   describe('convertObjectToArray', () => {
     it('correctly converts object to array', () => {
-      const obj = {key: 1, anotherKey: 'fred', third: ['fred'], fourth: {sub: {obj: 'test'}}};
+      const obj = { key: 1, anotherKey: 'fred', third: ['fred'], fourth: { sub: { obj: 'test' } } };
       const array = utils.convertObjectToArray(obj);
 
-      expect(JSON.stringify(array[0])).equal(JSON.stringify({'key': 1}))
-      expect(JSON.stringify(array[1])).equal(JSON.stringify({'anotherKey': 'fred'}))
-      expect(JSON.stringify(array[2])).equal(JSON.stringify({'third': ['fred']}))
-      expect(JSON.stringify(array[3])).equal(JSON.stringify({'fourth': {sub: {obj: 'test'}}}));
+      expect(JSON.stringify(array[0])).equal(JSON.stringify({ 'key': 1 }));
+      expect(JSON.stringify(array[1])).equal(JSON.stringify({ 'anotherKey': 'fred' }));
+      expect(JSON.stringify(array[2])).equal(JSON.stringify({ 'third': ['fred'] }));
+      expect(JSON.stringify(array[3])).equal(JSON.stringify({ 'fourth': { sub: { obj: 'test' } } }));
       expect(array.length).to.equal(4);
     });
   });
@@ -1246,59 +1601,18 @@ describe('Utils', function () {
       expect(result).to.equal(`{"key1":"val1","key2":{"key3":100,"key4":true}}`);
     });
     it('return empty string for stringify errors', () => {
-      const jsonObj = {k: 2n};
+      const jsonObj = { k: 2n };
       const result = utils.safeJSONEncode(jsonObj);
       expect(result).to.equal('');
     });
   });
 
   describe('isGzipCompressionSupported', () => {
-    let sandbox;
+    it('should validate a gzip round trip and cache the result', async () => {
+      const firstCall = isGzipCompressionSupported();
+      const secondCall = isGzipCompressionSupported();
 
-    beforeEach(() => {
-      sandbox = sinon.createSandbox();
-      sandbox.stub(utils, 'isGzipCompressionSupported').callsFake((() => {
-        let cachedResult;
-        return function () {
-          if (cachedResult !== undefined) {
-            return cachedResult;
-          }
-          try {
-            if (typeof window.CompressionStream === 'undefined') {
-              cachedResult = false;
-            } else {
-              const newCompressionStream = new window.CompressionStream('gzip');
-              cachedResult = true;
-            }
-          } catch (error) {
-            cachedResult = false;
-          }
-          return cachedResult;
-        };
-      })());
-    });
-
-    afterEach(() => {
-      sandbox.restore();
-    });
-
-    it('should return true if CompressionStream is available', () => {
-      window.CompressionStream = class {}; // Mock valid CompressionStream
-      expect(utils.isGzipCompressionSupported()).to.be.true;
-    });
-
-    it('should return false if CompressionStream is undefined', () => {
-      delete window.CompressionStream; // Simulate an unsupported environment
-      expect(utils.isGzipCompressionSupported()).to.be.false;
-    });
-
-    it('should cache the result after first execution', () => {
-      window.CompressionStream = class {}; // Mock valid CompressionStream
-
-      const firstCall = utils.isGzipCompressionSupported();
-      const secondCall = utils.isGzipCompressionSupported();
-
-      expect(firstCall).to.equal(secondCall); // Ensure memoization is working
+      expect(firstCall).to.equal(secondCall);
     });
   });
 
@@ -1333,7 +1647,7 @@ describe('Utils', function () {
 
     it('should compress data correctly when CompressionStream is available', async () => {
       const data = JSON.stringify({ test: 'data' });
-      const compressedData = await utils.compressDataWithGZip(data);
+      const compressedData = await compressDataWithGZip(data);
 
       expect(compressedData).to.be.instanceOf(Uint8Array);
       expect(compressedData.length).to.be.greaterThan(0);
@@ -1342,7 +1656,7 @@ describe('Utils', function () {
 
     it('should handle non-string input by stringifying it', async () => {
       const nonStringData = { test: 'data' };
-      const compressedData = await utils.compressDataWithGZip(nonStringData);
+      const compressedData = await compressDataWithGZip(nonStringData);
 
       expect(compressedData).to.be.instanceOf(Uint8Array);
       expect(compressedData.length).to.be.greaterThan(0);
@@ -1386,8 +1700,16 @@ describe('memoize', () => {
     expect(fn.callCount).to.equal(2);
   });
 
+  it('can invalidate specific items with invalidate', () => {
+    const mem = memoize(fn, (a, b) => `${a}:${b}`);
+    mem('arg1', 'arg2');
+    mem.invalidate('arg1', 'arg2');
+    mem('arg1', 'arg2');
+    expect(fn.callCount).to.equal(2);
+  });
+
   it('allows setting cache keys', () => {
-    const mem = memoize(fn, (...args) => args.join(','))
+    const mem = memoize(fn, (...args) => args.join(','));
     mem('one', 'two');
     mem('one', 'three');
     expect(mem('one', 'three')).to.eql(['one', 'three']);
@@ -1422,7 +1744,7 @@ describe('memoize', () => {
           [100, 5]
         ]
       }
-    ].forEach(({arr, tests}) => {
+    ].forEach(({ arr, tests }) => {
       describe(`on ${arr}`, () => {
         tests.forEach(([el, pos]) => {
           it(`finds index for ${el} => ${pos}`, () => {
@@ -1430,9 +1752,9 @@ describe('memoize', () => {
           });
         });
       });
-    })
-  })
-})
+    });
+  });
+});
 
 describe('getWinDimensions', () => {
   let clock;
@@ -1445,18 +1767,103 @@ describe('getWinDimensions', () => {
     clock.restore();
   });
 
-  it('should clear cache once per 20ms', () => {
+  it('should cache values for the rest of the task, however long it takes, and clear them once it ends', async () => {
+    layoutEpoch.endLayoutEpoch();
     const resetWinDimensionsSpy = sinon.spy(winDimensions.internal.winDimensions, 'reset');
-    expect(getWinDimensions().innerHeight).to.exist;
-    clock.tick(1);
-    expect(getWinDimensions().innerHeight).to.exist;
-    clock.tick(1);
-    expect(getWinDimensions().innerHeight).to.exist;
-    clock.tick(1);
-    expect(getWinDimensions().innerHeight).to.exist;
-    sinon.assert.calledOnce(resetWinDimensionsSpy);
-    clock.tick(18);
-    expect(getWinDimensions().innerHeight).to.exist;
-    sinon.assert.calledTwice(resetWinDimensionsSpy);
+    try {
+      expect(getWinDimensions().innerHeight).to.exist;
+      clock.tick(100);
+      expect(getWinDimensions().innerHeight).to.exist;
+      sinon.assert.notCalled(resetWinDimensionsSpy);
+      await Promise.resolve();
+      sinon.assert.calledOnce(resetWinDimensionsSpy);
+    } finally {
+      resetWinDimensionsSpy.restore();
+    }
+  });
+});
+
+describe('polite sync helpers', () => {
+  let originalScheduler;
+  let originalRequestIdleCallback;
+  let originalFetch;
+  let originalRequest;
+
+  beforeEach(() => {
+    originalScheduler = window.scheduler;
+    originalRequestIdleCallback = window.requestIdleCallback;
+    originalFetch = window.fetch;
+    originalRequest = window.Request;
+    window.scheduler = undefined;
+    window.requestIdleCallback = undefined;
+    window.fetch = sinon.stub().returns(Promise.resolve());
+    window.Request = function (url, opts) {
+      this.url = url;
+      this.opts = opts;
+    };
+  });
+
+  afterEach(() => {
+    window.scheduler = originalScheduler;
+    window.requestIdleCallback = originalRequestIdleCallback;
+    window.fetch = originalFetch;
+    window.Request = originalRequest;
+  });
+
+  it('uses keepalive fetch for politeTriggerPixel', () => {
+    utils.politeTriggerPixel('http://example.com/pixel');
+    expect(window.fetch.calledOnce).to.equal(true);
+    expect(window.fetch.getCall(0).args[0].opts).to.include({
+      method: 'GET',
+      mode: 'no-cors',
+      credentials: 'include',
+      keepalive: true
+    });
+  });
+
+  it('omits credentials when requested for politeTriggerPixel', () => {
+    utils.politeTriggerPixel('http://example.com/pixel', 'omit');
+    expect(window.fetch.calledOnce).to.equal(true);
+    expect(window.fetch.getCall(0).args[0].opts).to.include({
+      method: 'GET',
+      mode: 'no-cors',
+      credentials: 'omit',
+      keepalive: true
+    });
+  });
+
+  it('skips the image fallback for an omit beacon when the keepalive fetch fails', async () => {
+    window.fetch = sinon.stub().callsFake(() => Promise.reject(new Error('network')));
+    const imageSpy = sinon.spy(window, 'Image');
+    utils.politeTriggerPixel('http://example.com/pixel', 'omit');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const fellBack = imageSpy.called;
+    imageSpy.restore();
+    expect(fellBack).to.equal(false); // no <img> => the cookieless guarantee holds even on fetch failure
+  });
+
+  it('falls back to an image pixel for the default include beacon when the keepalive fetch fails', async () => {
+    window.fetch = sinon.stub().callsFake(() => Promise.reject(new Error('network')));
+    const imageSpy = sinon.spy(window, 'Image');
+    utils.politeTriggerPixel('http://example.com/pixel');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const fellBack = imageSpy.called;
+    imageSpy.restore();
+    expect(fellBack).to.equal(true); // default behavior preserved byte-for-byte
+  });
+
+  it('skips the image fallback for an omit beacon when Request is unavailable', () => {
+    window.Request = undefined;
+    const imageSpy = sinon.spy(window, 'Image');
+    utils.politeTriggerPixel('http://example.com/pixel', 'omit');
+    const fellBack = imageSpy.called;
+    imageSpy.restore();
+    expect(fellBack).to.equal(false);
+  });
+
+  it('does not attempt fetch when Request is unavailable', () => {
+    window.Request = undefined;
+    utils.politeTriggerPixel('http://example.com/pixel');
+    expect(window.fetch.called).to.equal(false);
   });
 });

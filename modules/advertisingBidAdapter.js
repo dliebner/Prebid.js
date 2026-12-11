@@ -1,17 +1,17 @@
 'use strict';
 
-import {deepAccess, deepSetValue, isFn, isPlainObject, logWarn, mergeDeep} from '../src/utils.js';
-import {registerBidder} from '../src/adapters/bidderFactory.js';
-import {BANNER, VIDEO} from '../src/mediaTypes.js';
+import { deepSetValue, isFn, isPlainObject, logWarn, mergeDeep } from '../src/utils.js';
+import { registerBidder } from '../src/adapters/bidderFactory.js';
+import { BANNER, VIDEO } from '../src/mediaTypes.js';
 
-import {config} from '../src/config.js';
-import {getAdUnitSizes} from '../libraries/sizeUtils/sizeUtils.js';
+import { config } from '../src/config.js';
+import { getAdUnitSizes } from '../libraries/sizeUtils/sizeUtils.js';
 
 const BID_SCHEME = 'https://';
 const BID_DOMAIN = 'technoratimedia.com';
 const USER_SYNC_IFRAME_URL = 'https://ad-cdn.technoratimedia.com/html/usersync.html';
 const USER_SYNC_PIXEL_URL = 'https://sync.technoratimedia.com/services';
-const VIDEO_PARAMS = [ 'minduration', 'maxduration', 'startdelay', 'placement', 'plcmt', 'linearity', 'mimes', 'protocols', 'api' ];
+const VIDEO_PARAMS = ['minduration', 'maxduration', 'startdelay', 'placement', 'plcmt', 'linearity', 'mimes', 'protocols', 'api'];
 const BLOCKED_AD_SIZES = [
   '1x1',
   '1x2'
@@ -23,7 +23,7 @@ export const spec = {
     { code: 'synacormedia' },
     { code: 'imds' }
   ],
-  supportedMediaTypes: [ BANNER, VIDEO ],
+  supportedMediaTypes: [BANNER, VIDEO],
   sizeMap: {},
 
   isVideoBid: function(bid) {
@@ -32,7 +32,7 @@ export const spec = {
   },
   isBidRequestValid: function(bid) {
     const hasRequiredParams = bid && bid.params && (bid.params.hasOwnProperty('placementId') || bid.params.hasOwnProperty('tagId')) && bid.params.hasOwnProperty('seatId');
-    const hasAdSizes = bid && getAdUnitSizes(bid).filter(size => BLOCKED_AD_SIZES.indexOf(size.join('x')) === -1).length > 0
+    const hasAdSizes = bid && getAdUnitSizes(bid).filter(size => BLOCKED_AD_SIZES.indexOf(size.join('x')) === -1).length > 0;
     return !!(hasRequiredParams && hasAdSizes);
   },
 
@@ -75,7 +75,7 @@ export const spec = {
         seatId = bid.params.seatId;
       }
       const tagIdOrPlacementId = bid.params.tagId || bid.params.placementId;
-      let pos = parseInt(bid.params.pos || deepAccess(bid.mediaTypes, 'video.pos'), 10);
+      let pos = parseInt(bid.params.pos || bid.mediaTypes?.video?.pos, 10);
       if (isNaN(pos)) {
         logWarn(`Advertising.com: there is an invalid POS: ${bid.params.pos}`);
         pos = 0;
@@ -93,7 +93,7 @@ export const spec = {
       if (imps.length > 0) {
         imps.forEach(i => {
           // Deeply add ext section to all imp[] for GPID, prebid slot id, and anything else down the line
-          const extSection = deepAccess(bid, 'ortb2Imp.ext');
+          const extSection = bid?.ortb2Imp?.ext;
           if (extSection) {
             deepSetValue(i, 'ext', extSection);
           }
@@ -131,7 +131,6 @@ export const spec = {
         url: `${BID_SCHEME}${seatId}.${BID_DOMAIN}/openrtb/bids/${seatId}?src=pbjs%2F$prebid.version$`,
         data: openRtbBidRequest,
         options: {
-          contentType: 'application/json',
           withCredentials: true
         }
       };
@@ -229,7 +228,7 @@ export const spec = {
     if (!serverResponse.body || typeof serverResponse.body !== 'object') {
       return;
     }
-    const {id, seatbid: seatbids} = serverResponse.body;
+    const { id, seatbid: seatbids } = serverResponse.body;
     const bids = [];
     if (id && seatbids) {
       seatbids.forEach(seatbid => {

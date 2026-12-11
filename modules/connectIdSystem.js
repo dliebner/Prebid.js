@@ -5,19 +5,21 @@
  * @requires module:modules/userId
  */
 
-import {ajax} from '../src/ajax.js';
-import {submodule} from '../src/hook.js';
+import { ajax } from '../src/ajax.js';
+import { submodule } from '../src/hook.js';
 
-import {getRefererInfo} from '../src/refererDetection.js';
-import {getStorageManager, STORAGE_TYPE_COOKIES, STORAGE_TYPE_LOCALSTORAGE} from '../src/storageManager.js';
-import {formatQS, isNumber, isPlainObject, logError, parseUrl} from '../src/utils.js';
-import {MODULE_TYPE_UID} from '../src/activities/modules.js';
+import { getRefererInfo } from '../src/refererDetection.js';
+import { activityParams } from '../src/activities/activityParams.js';
+import { getStorageManager, STORAGE_TYPE_COOKIES, STORAGE_TYPE_LOCALSTORAGE } from '../src/storageManager.js';
+import { formatQS, isNumber, isPlainObject, logError, parseUrl } from '../src/utils.js';
+import { MODULE_TYPE_UID } from '../src/activities/modules.js';
 
 /**
  * @typedef {import('../modules/userId/index.js').Submodule} Submodule
  * @typedef {import('../modules/userId/index.js').SubmoduleConfig} SubmoduleConfig
  * @typedef {import('../modules/userId/index.js').ConsentData} ConsentData
  * @typedef {import('../modules/userId/index.js').IdResponse} IdResponse
+ * @typedef {import('./connectIdSystem.d.ts').ConnectIdParams} ConnectIdParams
  */
 
 const MODULE_NAME = 'connectId';
@@ -42,7 +44,7 @@ const O_AND_O_DOMAINS = [
   'techcrunch.com',
   'autoblog.com',
 ];
-export const storage = getStorageManager({moduleType: MODULE_TYPE_UID, moduleName: MODULE_NAME});
+export const storage = getStorageManager({ moduleType: MODULE_TYPE_UID, moduleName: MODULE_NAME });
 
 /**
  * Stores the ConnectID object in browser storage according to storage configuration
@@ -165,12 +167,12 @@ function getStoredId(storageConfig = {}) {
 }
 
 function getSiteHostname() {
-  const pageInfo = parseUrl(getRefererInfo().page);
+  const pageInfo = parseUrl(getRefererInfo(activityParams(MODULE_TYPE_UID, MODULE_NAME)).page);
   return pageInfo.hostname;
 }
 
 function isOAndOTraffic() {
-  let referer = getRefererInfo().ref;
+  let referer = getRefererInfo(activityParams(MODULE_TYPE_UID, MODULE_NAME)).ref;
 
   if (referer) {
     referer = parseUrl(referer).hostname;
@@ -201,7 +203,7 @@ export const connectIdSubmodule = {
       return undefined;
     }
     return (isPlainObject(value) && (value.connectId || value.connectid))
-      ? {connectId: value.connectId || value.connectid} : undefined;
+      ? { connectId: value.connectId || value.connectid } : undefined;
   },
   /**
    * Gets the Yahoo ConnectID
@@ -239,7 +241,7 @@ export const connectIdSubmodule = {
       if (!shouldResync) {
         storedId.lastUsed = Date.now();
         storeObject(storedId, storageConfig);
-        return {id: storedId};
+        return { id: storedId };
       }
     }
 
@@ -260,7 +262,7 @@ export const connectIdSubmodule = {
       }
     }
 
-    const topmostLocation = getRefererInfo().topmostLocation;
+    const topmostLocation = getRefererInfo(activityParams(MODULE_TYPE_UID, MODULE_NAME)).topmostLocation;
     if (typeof topmostLocation === 'string') {
       data.url = topmostLocation.split('?')[0];
     }
@@ -316,9 +318,9 @@ export const connectIdSubmodule = {
       };
       const endpoint = UPS_ENDPOINT.replace(PLACEHOLDER, params.pixelId);
       const url = `${params.endpoint || endpoint}?${formatQS(data)}`;
-      connectIdSubmodule.getAjaxFn()(url, callbacks, null, {method: 'GET', withCredentials: true});
+      connectIdSubmodule.getAjaxFn()(url, callbacks, null, { method: 'GET', withCredentials: true });
     };
-    const result = {callback: resp};
+    const result = { callback: resp };
     if (shouldResync && storedId) {
       result.id = storedId;
     }

@@ -1,14 +1,13 @@
 import { expect } from 'chai';
 import { spec, storage } from 'modules/eplanningBidAdapter.js';
 import { newBidder } from 'src/adapters/bidderFactory.js';
-import { config } from 'src/config.js';
-import {init, getIds} from 'modules/userId/index.js';
+
+import { resetWinDimensions, getWindowTop } from 'src/utils.js';
 import * as utils from 'src/utils.js';
-import {hook} from '../../../src/hook.js';
-import {getGlobal} from '../../../src/prebidGlobal.js';
+import { hook } from '../../../src/hook.js';
+import { getGlobal } from '../../../src/prebidGlobal.js';
 import { makeSlot } from '../integration/faker/googletag.js';
-import {BANNER, VIDEO} from '../../../src/mediaTypes.js';
-import { internal, resetWinDimensions } from '../../../src/utils.js';
+import { VIDEO } from '../../../src/mediaTypes.js';
 
 describe('E-Planning Adapter', function () {
   const adapter = newBidder('spec');
@@ -376,14 +375,7 @@ describe('E-Planning Adapter', function () {
       }
     }
   };
-  const validBidNoSize = {
-    'bidder': 'eplanning',
-    'bidId': BID_ID,
-    'params': {
-      'ci': CI,
-      'sn': SN,
-    }
-  };
+
   const response = {
     body: {
       'sI': {
@@ -639,7 +631,7 @@ describe('E-Planning Adapter', function () {
     const bidRequests = [validBid];
     let sandbox;
     let getWindowTopStub;
-    let innerWidth;
+
     beforeEach(() => {
       getGlobal().bidderSettings = {
         eplanning: {
@@ -647,7 +639,7 @@ describe('E-Planning Adapter', function () {
         }
       };
       sandbox = sinon.createSandbox();
-      getWindowTopStub = sandbox.stub(internal, 'getWindowTop');
+      getWindowTopStub = sandbox.stub(utils, 'getWindowTop');
       getWindowTopStub.returns(createWindow(800));
       resetWinDimensions();
     });
@@ -721,7 +713,7 @@ describe('E-Planning Adapter', function () {
 
     it('should return correct e parameter with more than one adunit', function () {
       const NEW_CODE = ADUNIT_CODE + '2';
-      const CLEAN_NEW_CODE = CLEAN_ADUNIT_CODE + '2';
+
       const anotherBid = {
         'bidder': 'eplanning',
         'params': {
@@ -930,7 +922,7 @@ describe('E-Planning Adapter', function () {
     it('should return crs parameter with document charset', function () {
       let expected;
       try {
-        expected = window.top.document.characterSet;
+        expected = getWindowTop().document.characterSet;
       } catch (e) {
         expected = document.characterSet;
       }
@@ -971,6 +963,10 @@ describe('E-Planning Adapter', function () {
     });
 
     it('should return the e parameter with a value according to the sizes in order corresponding to the desktop priority list of the ad units', function () {
+      // the adapter reads the user agent once, when it loads: on a phone it always uses the mobile list
+      if (/(mobile)|(ip(hone|ad))|(android)|(blackberry)|(nokia)|(phone)|(opera\smini)/i.test(navigator.userAgent)) {
+        this.skip();
+      }
       const bidRequestsPrioritySizes = [validBidExistingSizesInPriorityListForDesktop];
       // overwrite default innerWdith for tests with a larger one we consider "Desktop" or NOT Mobile
       getWindowTopStub.returns(createWindow(1025));
@@ -1123,11 +1119,12 @@ describe('E-Planning Adapter', function () {
     let getLocalStorageSpy;
     let setDataInLocalStorageSpy;
     let hasLocalStorageStub;
+    let respuesta;
     let clock;
     let element;
-    let getBoundingClientRectStub;
+
     const sandbox = sinon.createSandbox();
-    let intersectionObserverStub;
+
     let intersectionCallback;
 
     function setIntersectionObserverMock(params) {
@@ -1138,22 +1135,18 @@ describe('E-Planning Adapter', function () {
             return element;
           },
           observe: (element) => {
-            intersectionCallback([{'target': {'id': element.id}, 'isIntersecting': params[element.id].isIntersecting, 'intersectionRatio': params[element.id].ratio, 'boundingClientRect': {'width': params[element.id].width, 'height': params[element.id].height}}]);
+            intersectionCallback([{ 'target': { 'id': element.id }, 'isIntersecting': params[element.id].isIntersecting, 'intersectionRatio': params[element.id].ratio, 'boundingClientRect': { 'width': params[element.id].width, 'height': params[element.id].height } }]);
           },
         };
       };
 
-      intersectionObserverStub = sandbox.stub(window, 'IntersectionObserver').callsFake(fakeIntersectionObserver);
+      sandbox.stub(window, 'IntersectionObserver').callsFake(fakeIntersectionObserver);
     }
     function createElement(id) {
       element = document.createElement('div');
       element.id = id || ADUNIT_CODE_VIEW;
       element.style.width = '50px';
       element.style.height = '50px';
-      if (frameElement) {
-        frameElement.style.width = '100px';
-        frameElement.style.height = '100px';
-      }
       element.style.background = 'black';
       document.body.appendChild(element);
     }
@@ -1243,8 +1236,8 @@ describe('E-Planning Adapter', function () {
       if (document.getElementById(ADUNIT_CODE_VIEW)) {
         document.body.removeChild(element);
       }
-      window.top.localStorage.removeItem(storageIdRender);
-      window.top.localStorage.removeItem(storageIdView);
+      getWindowTop().localStorage.removeItem(storageIdRender);
+      getWindowTop().localStorage.removeItem(storageIdView);
     });
 
     it('should create the url correctly without LocalStorage', function() {
@@ -1275,10 +1268,9 @@ describe('E-Planning Adapter', function () {
     });
 
     context('when element is fully in view', function() {
-      let respuesta;
       beforeEach(function () {
         createElementVisible();
-        setIntersectionObserverMock({[ADUNIT_CODE_VIEW]: {'ratio': 1, 'isIntersecting': true, 'width': 200, 'height': 200}});
+        setIntersectionObserverMock({ [ADUNIT_CODE_VIEW]: { 'ratio': 1, 'isIntersecting': true, 'width': 200, 'height': 200 } });
       });
       it('when you have a render', function() {
         respuesta = spec.buildRequests(bidRequests, bidderRequest);
@@ -1313,10 +1305,9 @@ describe('E-Planning Adapter', function () {
     });
 
     context('when element is out of view', function() {
-      let respuesta;
       beforeEach(function () {
         createElementOutOfView();
-        setIntersectionObserverMock({[ADUNIT_CODE_VIEW]: {'ratio': 0, 'isIntersecting': false, 'width': 200, 'height': 200}});
+        setIntersectionObserverMock({ [ADUNIT_CODE_VIEW]: { 'ratio': 0, 'isIntersecting': false, 'width': 200, 'height': 200 } });
       });
 
       it('when you have a render', function() {
@@ -1339,10 +1330,9 @@ describe('E-Planning Adapter', function () {
     });
 
     context('when element is partially in view', function() {
-      let respuesta;
       it('should register visibility with more than 50%', function() {
         createPartiallyVisibleElement();
-        setIntersectionObserverMock({[ADUNIT_CODE_VIEW]: {'ratio': 0.6, 'isIntersecting': true, 'width': 200, 'height': 200}});
+        setIntersectionObserverMock({ [ADUNIT_CODE_VIEW]: { 'ratio': 0.6, 'isIntersecting': true, 'width': 200, 'height': 200 } });
         respuesta = spec.buildRequests(bidRequests, bidderRequest);
         clock.tick(1005);
 
@@ -1351,7 +1341,7 @@ describe('E-Planning Adapter', function () {
       });
       it('you should not register visibility with less than 50%', function() {
         createPartiallyInvisibleElement();
-        setIntersectionObserverMock({[ADUNIT_CODE_VIEW]: {'ratio': 0.4, 'isIntersecting': true, 'width': 200, 'height': 200}});
+        setIntersectionObserverMock({ [ADUNIT_CODE_VIEW]: { 'ratio': 0.4, 'isIntersecting': true, 'width': 200, 'height': 200 } });
         respuesta = spec.buildRequests(bidRequests, bidderRequest);
         clock.tick(1005);
 
@@ -1360,13 +1350,12 @@ describe('E-Planning Adapter', function () {
       });
     });
     context('when element id is not equal to adunitcode', function() {
-      let respuesta;
       it('should register visibility with more than 50%', function() {
         const code = ADUNIT_CODE_VIEW;
         const divId = 'div-gpt-ad-123';
         createPartiallyVisibleElement(divId);
         window.googletag.pubads().setSlots([makeSlot({ code, divId })]);
-        setIntersectionObserverMock({[divId]: {'ratio': 0.6, 'isIntersecting': true, 'width': 200, 'height': 200}});
+        setIntersectionObserverMock({ [divId]: { 'ratio': 0.6, 'isIntersecting': true, 'width': 200, 'height': 200 } });
 
         respuesta = spec.buildRequests(bidRequests, bidderRequest);
         clock.tick(1005);
@@ -1381,8 +1370,8 @@ describe('E-Planning Adapter', function () {
       });
       it('if the width is zero but the height is within the range', function() {
         element.style.width = '0px';
-        setIntersectionObserverMock({[ADUNIT_CODE_VIEW]: {'ratio': 0.4, 'isIntersecting': true, 'width': 200, 'height': 200}});
-        spec.buildRequests(bidRequests, bidderRequest)
+        setIntersectionObserverMock({ [ADUNIT_CODE_VIEW]: { 'ratio': 0.4, 'isIntersecting': true, 'width': 200, 'height': 200 } });
+        spec.buildRequests(bidRequests, bidderRequest);
         clock.tick(1005);
 
         expect(storage.getDataFromLocalStorage(storageIdRender)).to.equal('1');
@@ -1390,8 +1379,8 @@ describe('E-Planning Adapter', function () {
       });
       it('if the height is zero but the width is within the range', function() {
         element.style.height = '0px';
-        setIntersectionObserverMock({[ADUNIT_CODE_VIEW]: {'ratio': 1, 'isIntersecting': true, 'width': 500, 'height': 0}});
-        spec.buildRequests(bidRequests, bidderRequest)
+        setIntersectionObserverMock({ [ADUNIT_CODE_VIEW]: { 'ratio': 1, 'isIntersecting': true, 'width': 500, 'height': 0 } });
+        spec.buildRequests(bidRequests, bidderRequest);
         clock.tick(1005);
 
         expect(storage.getDataFromLocalStorage(storageIdRender)).to.equal('1');
@@ -1400,8 +1389,8 @@ describe('E-Planning Adapter', function () {
       it('if both are zero', function() {
         element.style.height = '0px';
         element.style.width = '0px';
-        setIntersectionObserverMock({[ADUNIT_CODE_VIEW]: {'ratio': 1, 'isIntersecting': true, 'width': 0, 'height': 0}});
-        spec.buildRequests(bidRequests, bidderRequest)
+        setIntersectionObserverMock({ [ADUNIT_CODE_VIEW]: { 'ratio': 1, 'isIntersecting': true, 'width': 0, 'height': 0 } });
+        spec.buildRequests(bidRequests, bidderRequest);
         clock.tick(1005);
 
         expect(storage.getDataFromLocalStorage(storageIdRender)).to.equal('1');
@@ -1418,7 +1407,6 @@ describe('E-Planning Adapter', function () {
       });
     });
     context('when there are multiple adunit', function() {
-      let respuesta;
       beforeEach(function () {
         [ADUNIT_CODE_VIEW, ADUNIT_CODE_VIEW2, ADUNIT_CODE_VIEW3].forEach(ac => {
           storage.setDataInLocalStorage('pbsr_' + ac, 5);
@@ -1430,8 +1418,8 @@ describe('E-Planning Adapter', function () {
           if (document.getElementById(ac)) {
             document.body.removeChild(document.getElementById(ac));
           }
-          window.top.localStorage.removeItem(ac);
-          window.top.localStorage.removeItem(ac);
+          getWindowTop().localStorage.removeItem(ac);
+          getWindowTop().localStorage.removeItem(ac);
         });
       });
       it('all visibles', function() {
@@ -1439,9 +1427,9 @@ describe('E-Planning Adapter', function () {
         createElementVisible(ADUNIT_CODE_VIEW2);
         createElementVisible(ADUNIT_CODE_VIEW3);
         setIntersectionObserverMock({
-          [ADUNIT_CODE_VIEW]: {'ratio': 1, 'isIntersecting': true, 'width': 200, 'height': 200},
-          [ADUNIT_CODE_VIEW2]: {'ratio': 1, 'isIntersecting': true, 'width': 200, 'height': 200},
-          [ADUNIT_CODE_VIEW3]: {'ratio': 1, 'isIntersecting': true, 'width': 200, 'height': 200}
+          [ADUNIT_CODE_VIEW]: { 'ratio': 1, 'isIntersecting': true, 'width': 200, 'height': 200 },
+          [ADUNIT_CODE_VIEW2]: { 'ratio': 1, 'isIntersecting': true, 'width': 200, 'height': 200 },
+          [ADUNIT_CODE_VIEW3]: { 'ratio': 1, 'isIntersecting': true, 'width': 200, 'height': 200 }
         });
         respuesta = spec.buildRequests(bidRequestMultiple, bidderRequest);
         clock.tick(1005);
@@ -1456,9 +1444,9 @@ describe('E-Planning Adapter', function () {
         createElementOutOfView(ADUNIT_CODE_VIEW2);
         createElementOutOfView(ADUNIT_CODE_VIEW3);
         setIntersectionObserverMock({
-          [ADUNIT_CODE_VIEW]: {'ratio': 0, 'isIntersecting': false, 'width': 200, 'height': 200},
-          [ADUNIT_CODE_VIEW2]: {'ratio': 0, 'isIntersecting': false, 'width': 200, 'height': 200},
-          [ADUNIT_CODE_VIEW3]: {'ratio': 0, 'isIntersecting': false, 'width': 200, 'height': 200}
+          [ADUNIT_CODE_VIEW]: { 'ratio': 0, 'isIntersecting': false, 'width': 200, 'height': 200 },
+          [ADUNIT_CODE_VIEW2]: { 'ratio': 0, 'isIntersecting': false, 'width': 200, 'height': 200 },
+          [ADUNIT_CODE_VIEW3]: { 'ratio': 0, 'isIntersecting': false, 'width': 200, 'height': 200 }
         });
         respuesta = spec.buildRequests(bidRequestMultiple, bidderRequest);
         clock.tick(1005);
@@ -1474,9 +1462,9 @@ describe('E-Planning Adapter', function () {
         createElementOutOfView(ADUNIT_CODE_VIEW2);
         createElementOutOfView(ADUNIT_CODE_VIEW3);
         setIntersectionObserverMock({
-          [ADUNIT_CODE_VIEW]: {'ratio': 1, 'isIntersecting': true, 'width': 200, 'height': 200},
-          [ADUNIT_CODE_VIEW2]: {'ratio': 0.3, 'isIntersecting': true, 'width': 200, 'height': 200},
-          [ADUNIT_CODE_VIEW3]: {'ratio': 0, 'isIntersecting': false, 'width': 200, 'height': 200}
+          [ADUNIT_CODE_VIEW]: { 'ratio': 1, 'isIntersecting': true, 'width': 200, 'height': 200 },
+          [ADUNIT_CODE_VIEW2]: { 'ratio': 0.3, 'isIntersecting': true, 'width': 200, 'height': 200 },
+          [ADUNIT_CODE_VIEW3]: { 'ratio': 0, 'isIntersecting': false, 'width': 200, 'height': 200 }
         });
         respuesta = spec.buildRequests(bidRequestMultiple, bidderRequest);
         clock.tick(1005);
@@ -1492,19 +1480,28 @@ describe('E-Planning Adapter', function () {
   });
   describe('Send eids', function() {
     let sandbox;
+    let addedGetUserIds;
     beforeEach(() => {
       sandbox = sinon.createSandbox();
+      const global = getGlobal();
+      addedGetUserIds = !global.getUserIds;
+      if (addedGetUserIds) {
+        global.getUserIds = () => {};
+      }
       // TODO: bid adapters should look at request data, not call getGlobal().getUserIds
-      sandbox.stub(getGlobal(), 'getUserIds').callsFake(() => ({
+      sandbox.stub(global, 'getUserIds').callsFake(() => ({
         pubcid: 'c29cb2ae-769d-42f6-891a-f53cadee823d',
         tdid: 'D6885E90-2A7A-4E0F-87CB-7734ED1B99A3',
         id5id: { uid: 'ID5-ZHMOL_IfFSt7_lVYX8rBZc6GH3XMWyPQOBUfr4bm0g!', ext: { linkType: 1 } }
-      }))
+      }));
     });
 
     afterEach(() => {
       sandbox.restore();
-    })
+      if (addedGetUserIds) {
+        delete getGlobal().getUserIds;
+      }
+    });
 
     it('should add eids to the request', function() {
       const bidRequests = [validBidView];
@@ -1516,5 +1513,11 @@ describe('E-Planning Adapter', function () {
       expect('c29cb2ae-769d-42f6-891a-f53cadee823d').to.equal(dataRequest.e_pubcid);
       expect(expected_id5id).to.equal(dataRequest.e_id5id);
     });
+  });
+});
+
+describe('eplanningBidAdapter consent IDs', function () {
+  it('declares its GVL ID', function () {
+    expect(spec.gvlid).to.equal(90);
   });
 });

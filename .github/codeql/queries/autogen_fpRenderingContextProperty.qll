@@ -7,35 +7,35 @@ class RenderingContextProperty extends string {
   
   RenderingContextProperty() {
       
-      ( this = "getImageData"  and weight = 55.51  and contextType = "2d" )
+      ( this = "getExtension"  and weight = 25.9  and contextType = "webgl" )
        or 
-      ( this = "getParameter"  and weight = 30.58  and contextType = "webgl" )
+      ( this = "getParameter"  and weight = 30.37  and contextType = "webgl" )
        or 
-      ( this = "measureText"  and weight = 46.82  and contextType = "2d" )
+      ( this = "getShaderPrecisionFormat"  and weight = 1361.77  and contextType = "webgl" )
        or 
-      ( this = "getParameter"  and weight = 70.22  and contextType = "webgl2" )
+      ( this = "getContextAttributes"  and weight = 2265.14  and contextType = "webgl" )
        or 
-      ( this = "getShaderPrecisionFormat"  and weight = 128.74  and contextType = "webgl2" )
+      ( this = "getSupportedExtensions"  and weight = 1344.87  and contextType = "webgl" )
        or 
-      ( this = "getExtension"  and weight = 71.78  and contextType = "webgl2" )
+      ( this = "getImageData"  and weight = 48.16  and contextType = "2d" )
        or 
-      ( this = "getContextAttributes"  and weight = 190.28  and contextType = "webgl2" )
+      ( this = "measureText"  and weight = 82.11  and contextType = "2d" )
        or 
-      ( this = "getSupportedExtensions"  and weight = 560.85  and contextType = "webgl2" )
+      ( this = "isPointInPath"  and weight = 3177.06  and contextType = "2d" )
        or 
-      ( this = "getExtension"  and weight = 26.27  and contextType = "webgl" )
+      ( this = "getExtension"  and weight = 47.49  and contextType = "webgl2" )
        or 
-      ( this = "getShaderPrecisionFormat"  and weight = 1175.17  and contextType = "webgl" )
+      ( this = "getParameter"  and weight = 45.87  and contextType = "webgl2" )
        or 
-      ( this = "getContextAttributes"  and weight = 1998.53  and contextType = "webgl" )
+      ( this = "getSupportedExtensions"  and weight = 479.5  and contextType = "webgl2" )
        or 
-      ( this = "getSupportedExtensions"  and weight = 1388.64  and contextType = "webgl" )
+      ( this = "getContextAttributes"  and weight = 140.73  and contextType = "webgl2" )
        or 
-      ( this = "readPixels"  and weight = 22.43  and contextType = "webgl" )
+      ( this = "getShaderPrecisionFormat"  and weight = 160.3  and contextType = "webgl2" )
        or 
-      ( this = "isPointInPath"  and weight = 5210.68  and contextType = "2d" )
+      ( this = "readPixels"  and weight = 36.28  and contextType = "webgl" )
        or 
-      ( this = "readPixels"  and weight = 610.19  and contextType = "webgl2" )
+      ( this = "readPixels"  and weight = 1931.72  and contextType = "webgl2" )
   }  
 
   float getWeight() {

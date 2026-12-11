@@ -1,9 +1,9 @@
-import {expect} from 'chai';
-import {spec} from 'modules/koblerBidAdapter.js';
-import {newBidder} from 'src/adapters/bidderFactory.js';
-import {config} from 'src/config.js';
+import { expect } from 'chai';
+import { spec } from 'modules/koblerBidAdapter.js';
+import { newBidder } from 'src/adapters/bidderFactory.js';
+import { config } from 'src/config.js';
 import * as utils from 'src/utils.js';
-import {getRefererInfo} from 'src/refererDetection.js';
+import { getUnredactedRefererInfo } from 'src/refererDetection.js';
 import { setConfig as setCurrencyConfig } from '../../../modules/currency.js';
 import { addFPDToBidderRequest } from '../../helpers/fpd.js';
 
@@ -55,7 +55,7 @@ describe('KoblerAdapter', function () {
   });
 
   afterEach(() => {
-    sandbox.restore()
+    sandbox.restore();
   });
 
   describe('inherited functions', function () {
@@ -230,6 +230,15 @@ describe('KoblerAdapter', function () {
       expect(openRtbRequest.tmax).to.be.equal(timeout);
       expect(openRtbRequest.id).to.exist;
       expect(openRtbRequest.site.page).to.be.equal(testUrl);
+    });
+
+    it('should not set a contentType, so no CORS preflight is triggered', function () {
+      const validBidRequests = [createValidBidRequest()];
+      const bidderRequest = createBidderRequest();
+
+      const result = spec.buildRequests(validBidRequests, bidderRequest);
+
+      expect(result.options?.contentType).to.be.undefined;
     });
 
     it('should handle missing consent from bidder request', function () {
@@ -420,16 +429,16 @@ describe('KoblerAdapter', function () {
           if (utils.isArray(params.size) && params.size[0] === 580 && params.size[1] === 400) {
             floorPrice = floorPriceFor580x400;
           } else if (params.size === '*') {
-            floorPrice = floorPriceForAnySize
+            floorPrice = floorPriceForAnySize;
           } else {
-            floorPrice = 0
+            floorPrice = 0;
           }
           return {
             currency: params.currency,
             floor: floorPrice
-          }
-        }
-      })
+          };
+        };
+      });
       const bidderRequest = createBidderRequest();
 
       const result = spec.buildRequests(validBidRequests, bidderRequest);
@@ -440,6 +449,25 @@ describe('KoblerAdapter', function () {
       expect(openRtbRequest.imp[0].bidfloor).to.be.equal(floorPriceFor580x400);
       expect(openRtbRequest.imp[1].id).to.be.equal('c7698d4a-94f4-4a6b-a928-7e1facfbf752');
       expect(openRtbRequest.imp[1].bidfloor).to.be.equal(floorPriceForAnySize);
+    });
+
+    it('should read user agent from ortb2 and derive device type from it', function () {
+      const bidderRequest = createBidderRequest();
+      const expectedDeviceTypes = {
+        'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1': 4,
+        'Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1': 5,
+        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36': 2
+      };
+
+      Object.entries(expectedDeviceTypes).forEach(([ua, devicetype]) => {
+        const validBidRequest = createValidBidRequest();
+        validBidRequest.ortb2 = { device: { ua } };
+
+        const openRtbRequest = JSON.parse(spec.buildRequests([validBidRequest], bidderRequest).data);
+
+        expect(openRtbRequest.device.ua).to.be.equal(ua);
+        expect(openRtbRequest.device.devicetype).to.be.equal(devicetype);
+      });
     });
 
     it('should create whole OpenRTB request', function () {
@@ -470,6 +498,8 @@ describe('KoblerAdapter', function () {
           'ad-unit-3'
         )
       ];
+      validBidRequests[0].ortb2 = { device: { ua: 'test-user-agent' } };
+      validBidRequests[0].ortb2Imp = { ext: { gpid: '/1234/ad-unit-1' } };
       const bidderRequest = createBidderRequest(
         '9ff580cf-e10e-4b66-add7-40ac0c804e21',
         4500,
@@ -525,6 +555,7 @@ describe('KoblerAdapter', function () {
               ]
             },
             ext: {
+              gpid: '/1234/ad-unit-1',
               prebid: {
                 adunitcode: 'ad-unit-1'
               }
@@ -592,7 +623,7 @@ describe('KoblerAdapter', function () {
         ],
         device: {
           devicetype: 2,
-          ua: navigator.userAgent
+          ua: 'test-user-agent'
         },
         site: {
           page: 'bid.kobler.no'
@@ -616,7 +647,7 @@ describe('KoblerAdapter', function () {
       const responseWithEmptyBody = {
         body: undefined
       };
-      const bids = spec.interpretResponse(responseWithEmptyBody)
+      const bids = spec.interpretResponse(responseWithEmptyBody);
 
       expect(bids.length).to.be.equal(0);
     });
@@ -666,7 +697,7 @@ describe('KoblerAdapter', function () {
           cur: 'USD'
         }
       };
-      const bids = spec.interpretResponse(responseWithTwoBids, {})
+      const bids = spec.interpretResponse(responseWithTwoBids, {});
 
       const expectedBids = [
         {
@@ -741,16 +772,22 @@ describe('KoblerAdapter', function () {
       const bidderRequest = { refererInfo };
       return addFPDToBidderRequest(bidderRequest).then(res => {
         JSON.parse(spec.buildRequests(validBidRequests, res).data);
-        const bids = spec.interpretResponse({ body: { seatbid: [{ bid: [{
-          originalCpm: 1.532,
-          price: 8.341,
-          currency: 'NOK',
-          nurl: 'https://atag.essrtb.com/serve/prebid_win_notification?payload=sdhfusdaobfadslf234324&sp=${AUCTION_PRICE}&sp_cur=${AUCTION_PRICE_CURRENCY}&asp=${AD_SERVER_PRICE}&asp_cur=${AD_SERVER_PRICE_CURRENCY}',
-        }]}]}}, { bidderRequest: res });
+        const bids = spec.interpretResponse({
+          body: {
+            seatbid: [{
+              bid: [{
+                originalCpm: 1.532,
+                price: 8.341,
+                currency: 'NOK',
+                nurl: 'https://atag.essrtb.com/serve/prebid_win_notification?payload=sdhfusdaobfadslf234324&sp=${AUCTION_PRICE}&sp_cur=${AUCTION_PRICE_CURRENCY}&asp=${AD_SERVER_PRICE}&asp_cur=${AD_SERVER_PRICE_CURRENCY}',
+              }]
+            }]
+          }
+        }, { bidderRequest: res });
         const bidToWon = bids[0];
         bidToWon.adserverTargeting = {
           hb_pb: 8
-        }
+        };
         spec.onBidWon(bidToWon);
 
         expect(utils.triggerPixel.callCount).to.be.equal(1);
@@ -801,11 +838,11 @@ describe('KoblerAdapter', function () {
       expect(utils.triggerPixel.callCount).to.be.equal(2);
       expect(utils.triggerPixel.getCall(0).args[0]).to.be.equal(
         'https://bid.essrtb.com/notify/prebid_timeout?ad_unit_code=adunit-code&' +
-        'bid_id=ef236c6c-e934-406b-a877-d7be8e8a839a&timeout=100&page_url=' + encodeURIComponent(getRefererInfo().page)
+        'bid_id=ef236c6c-e934-406b-a877-d7be8e8a839a&timeout=100&page_url=' + encodeURIComponent(getUnredactedRefererInfo().page)
       );
       expect(utils.triggerPixel.getCall(1).args[0]).to.be.equal(
         'https://bid.essrtb.com/notify/prebid_timeout?ad_unit_code=adunit-code-2&' +
-        'bid_id=ca4121c8-9a4a-46ba-a624-e9b64af206f2&timeout=100&page_url=' + encodeURIComponent(getRefererInfo().page)
+        'bid_id=ca4121c8-9a4a-46ba-a624-e9b64af206f2&timeout=100&page_url=' + encodeURIComponent(getUnredactedRefererInfo().page)
       );
     });
   });

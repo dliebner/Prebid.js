@@ -160,13 +160,13 @@ describe('ClickforceAdapter', function () {
 
     it('should get the correct bid response by display ad', function () {
       let bidderRequest;
-      const result = spec.interpretResponse({ body: response }, {bidderRequest});
+      const result = spec.interpretResponse({ body: response }, { bidderRequest });
       expect(Object.keys(result[0])).to.have.members(Object.keys(expectedResponse[0]));
     });
 
     it('should get the correct bid response by native ad', function () {
       let bidderRequest;
-      const result = spec.interpretResponse({ body: response1 }, {bidderRequest});
+      const result = spec.interpretResponse({ body: response1 }, { bidderRequest });
       expect(Object.keys(result[0])).to.have.members(Object.keys(expectedResponse1[0]));
     });
 
@@ -183,7 +183,7 @@ describe('ClickforceAdapter', function () {
     it('should register type is iframe', function () {
       const syncOptions = {
         'iframeEnabled': 'true'
-      }
+      };
       const userSync = spec.getUserSyncs(syncOptions);
       expect(userSync[0].type).to.equal('iframe');
       expect(userSync[0].url).to.equal('https://cdn.holmesmind.com/js/capmapping.htm');
@@ -192,10 +192,17 @@ describe('ClickforceAdapter', function () {
     it('should register type is image', function () {
       const syncOptions = {
         'pixelEnabled': 'true'
-      }
+      };
       const userSync = spec.getUserSyncs(syncOptions);
       expect(userSync[0].type).to.equal('image');
       expect(userSync[0].url).to.equal('https://c.holmesmind.com/cm');
     });
+  });
+});
+
+describe('clickforceBidAdapter consent IDs', function () {
+  it('declares its Google Additional Consent provider ID', function () {
+    expect(spec.acpId).to.equal(135);
+    expect(spec.gvlid).to.be.undefined;
   });
 });

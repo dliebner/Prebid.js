@@ -1,13 +1,18 @@
 import * as utils from "../src/utils.js";
-import { detectWalletsPresence} from "../libraries/cryptoUtils/wallets.js";
+import { detectWalletsPresence } from "../libraries/cryptoUtils/wallets.js";
 import { registerBidder } from "../src/adapters/bidderFactory.js";
+import { parseDomain } from "../src/refererDetection.js";
 import { BANNER, NATIVE } from "../src/mediaTypes.js";
 import { config } from "../src/config.js";
-import {getDomComplexity, getPageDescription, getPageTitle} from "../libraries/fpdUtils/pageInfo.js";
+import { getDomComplexity, getPageDescription, getPageTitle } from "../libraries/fpdUtils/pageInfo.js";
+import { activityParams } from "../src/activities/activityParams.js";
+import { MODULE_TYPE_BIDDER } from "../src/activities/modules.js";
+import { getBrowserLanguage } from "../libraries/fpdUtils/deviceInfo.js";
 import * as converter from '../libraries/ortbConverter/converter.js';
+import { getWindowTop } from '../src/utils.js';
 
 const PREBID_VERSION = '$prebid.version$';
-const ADAPTER_VERSION = '1.0.1';
+const ADAPTER_VERSION = '1.0.2';
 const ORTB = converter.ortbConverter({
   context: { ttl: 300 }
 });
@@ -15,6 +20,17 @@ const BIDDER_CODE = "sevio";
 const GVLID = `1393`;
 const ENDPOINT_URL = "https://req.adx.ws/prebid";
 const ACTION_METHOD = "POST";
+const ADSHIELD_HEADER = "X-Adshield";
+
+// getResponseHeader returns null for an absent header and "" for one sent without a value,
+// so presence must be tested against null rather than by truthiness.
+const hasResponseHeader = (serverResponse, name) => {
+  try {
+    return serverResponse?.headers?.get?.(name) != null;
+  } catch (e) {
+    return false;
+  }
+};
 
 const detectAdType = (bid) =>
   (
@@ -23,7 +39,67 @@ const detectAdType = (bid) =>
 
 const getReferrerInfo = (bidderRequest) => {
   return bidderRequest?.refererInfo?.page ?? '';
-}
+};
+
+const isUsablePageUrl = (url) => typeof url === 'string' && /^https?:\/\//i.test(url);
+
+const getTopWindowUrl = () => {
+  try {
+    return utils.canAccessWindowTop() ? utils.getWindowTop().location.href : '';
+  } catch {
+    return '';
+  }
+};
+
+const getPageUrl = (bidderRequest) => {
+  const page = bidderRequest?.refererInfo?.page;
+
+  if (isUsablePageUrl(page)) {
+    return page;
+  }
+
+  const topWindowUrl = getTopWindowUrl();
+
+  return isUsablePageUrl(topWindowUrl) ? topWindowUrl : '';
+};
+
+const isUsableDimension = (value) => typeof value === 'number' && isFinite(value) && value > 0;
+
+const getScreenDimensions = (bidderRequest) => {
+  const device = bidderRequest?.ortb2?.device;
+
+  if (isUsableDimension(device?.w) && isUsableDimension(device?.h)) {
+    return { width: device.w, height: device.h };
+  }
+
+  const { width, height } = utils.getWinDimensions().screen;
+
+  return { width, height };
+};
+
+const getPageReferrer = (bidderRequest) => bidderRequest?.refererInfo?.ref ?? '';
+
+const getPageDomain = (bidderRequest, pageUrl) => {
+  return bidderRequest?.refererInfo?.domain || parseDomain(pageUrl) || '';
+};
+
+const isUsableLanguage = (value) => typeof value === 'string' && value.trim() !== '';
+
+const getUserLanguage = (bidderRequest) => {
+  const device = bidderRequest?.ortb2?.device;
+
+  if (isUsableLanguage(device?.langb)) {
+    return device.langb;
+  }
+
+  if (isUsableLanguage(device?.language)) {
+    return device.language;
+  }
+
+  const browserLanguage = getBrowserLanguage();
+
+  return isUsableLanguage(browserLanguage) ? browserLanguage : '';
+};
 
 const normalizeKeywords = (input) => {
   if (!input) return [];
@@ -156,7 +232,7 @@ const parseNativeAd = function (bid) {
     utils.logWarn('Invalid native JSON', e);
     return null;
   }
-}
+};
 export const spec = {
   code: BIDDER_CODE,
   gvlid: GVLID,
@@ -192,7 +268,7 @@ export const spec = {
     // (!) that avoids top-level side effects (the thing that can stop registerBidder from running)
     const computeTTFB = (w = (typeof window !== 'undefined' ? window : undefined)) => {
       try {
-        const wt = (() => { try { return w?.top ?? w; } catch { return w; } })();
+        const wt = (() => { try { return (w && getWindowTop(w)) ?? w; } catch { return w; } })();
         const p = wt?.performance || wt?.webkitPerformance || wt?.msPerformance || wt?.mozPerformance;
         if (!p) return '';
 
@@ -226,6 +302,12 @@ export const spec = {
       };
     })();
     const ortbRequest = ORTB.toORTB({ bidderRequest, bidRequests });
+    const pageUrl = getPageUrl(bidderRequest);
+    const pageDomain = getPageDomain(bidderRequest, pageUrl);
+    const userLanguage = getUserLanguage(bidderRequest);
+    const screenDimensions = getScreenDimensions(bidderRequest);
+    const pageReferer = getPageReferrer(bidderRequest);
+    const pageDetailParams = activityParams(MODULE_TYPE_BIDDER, bidderRequest?.bidderCode || BIDDER_CODE);
 
     if (bidRequests.length === 0) {
       return [];
@@ -233,7 +315,8 @@ export const spec = {
     const gdpr = bidderRequest?.gdprConsent;
     const usp = bidderRequest?.uspConsent;
     const gpp = bidderRequest?.gppConsent;
-    const hasWallet = detectWalletsPresence();
+    const gpc = String(bidderRequest?.ortb2?.regs?.ext?.gpc) === '1';
+    const hasWallet = gpc ? 0 : detectWalletsPresence();
 
     return bidRequests.map((bidRequest) => {
       const isNative = detectAdType(bidRequest)?.toLowerCase() === 'native';
@@ -262,10 +345,9 @@ export const spec = {
       });
 
       const payload = {
-        userLanguage: navigator.language,
-        pageUrl: bidRequest?.refererInfo?.page,
-        pageDomain: bidRequest?.refererInfo?.referer,
-        userId: bidRequest.userId,
+        userLanguage,
+        pageUrl,
+        pageDomain,
         eids: (bidRequest.userIdAsEids || []).map(eid => ({
           source: eid.source,
           id: eid.uids?.[0]?.id
@@ -277,7 +359,7 @@ export const spec = {
             referenceId: bidRequest.params.referenceId,
             tagId: bidRequest.params.zone,
             type: detectAdType(bidRequest),
-            ...(isNative && { nativeRequest: { ver: "1.2", assets: processedAssets || {}} })
+            ...(isNative && { nativeRequest: { ver: "1.2", assets: processedAssets || {} } })
           },
         ],
         keywords: {
@@ -287,27 +369,28 @@ export const spec = {
           )
         },
         privacy: {
-          gpp: gpp?.consentString || "",
+          gpp: gpp?.gppString || "",
           tcfeu: gdpr?.consentString || "",
-          usp: usp?.uspString || "",
+          usp: usp || "",
+          gpc: gpc ? 1 : 0,
         },
-        xPageUrl: window.location.href,
+        xPageUrl: pageUrl,
         wdb: hasWallet,
         externalRef: bidRequest.bidId,
-        userSyncOption: userSyncEnabled === false ? "OFF" : "BIDDERS",
+        userSyncOption: userSyncEnabled === false || gpc ? "OFF" : "BIDDERS",
         referer: getReferrerInfo(bidderRequest),
-        pageReferer: document.referrer,
+        pageReferer,
         context: [{
           source: "title",
-          text: getPageTitle().slice(0, 300)
+          text: getPageTitle(pageDetailParams).slice(0, 300)
         }, {
           source: "meta:description",
-          text: getPageDescription().slice(0, 300)
+          text: getPageDescription(pageDetailParams).slice(0, 300)
         }],
         domComplexity: getDomComplexity(document),
         device: bidderRequest?.ortb2?.device || {},
-        deviceWidth: screen.width,
-        deviceHeight: screen.height,
+        deviceWidth: screenDimensions.width,
+        deviceHeight: screenDimensions.height,
         timeout: bidderRequest?.timeout,
         viewportHeight: utils.getWinDimensions().visualViewport.height,
         viewportWidth: utils.getWinDimensions().visualViewport.width,
@@ -346,10 +429,12 @@ export const spec = {
     }
 
     const bids = serverResponse.body.bids;
+    const adshield = hasResponseHeader(serverResponse, ADSHIELD_HEADER) ? 1 : 0;
 
     bids.forEach((bid) => {
       if (bid && typeof bid === "object") {
         bid.bidder = BIDDER_CODE;
+        bid.meta = { ...bid.meta, adshield };
         if ((bid.mediaType || '').toLowerCase() === 'native') {
           const native = parseNativeAd(bid);
           if (native) {

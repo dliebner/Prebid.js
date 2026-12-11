@@ -14,17 +14,17 @@ jobs:
 
     steps:
     - name: Checkout code
-      uses: actions/checkout@v6
+      uses: actions/checkout@v7
       with:
-        fetch-depth: 0
+        fetch-depth: 2
 
     - name: Set up Node.js
-      uses: actions/setup-node@v6
+      uses: actions/setup-node@v7
       with:
-        node-version: '20'
+        node-version-file: '.nvmrc'
 
     - name: Install jscpd
-      run: npm install -g jscpd
+      run: npm install -g jscpd cpd-linux-x64-gnu
 
     - name: Create jscpd config file
       run: |
@@ -42,13 +42,9 @@ jobs:
     - name: Run jscpd on entire codebase
       run: jscpd
 
-    - name: Fetch base branch for comparison
-      run: |
-        git fetch origin refs/heads/${{ github.base_ref }}
-
     - name: Get changed files
       run: |
-        git diff --name-only FETCH_HEAD...HEAD > changed_files.txt
+        git diff --name-only HEAD^1 HEAD > changed_files.txt
         cat changed_files.txt
 
     - name: List generated files (debug)
@@ -56,7 +52,7 @@ jobs:
 
     - name: Upload unfiltered jscpd report
       if: always()
-      uses: actions/upload-artifact@v6
+      uses: actions/upload-artifact@v7
       with:
         name: unfiltered-jscpd-report
         path: ./jscpd-report.json
@@ -89,14 +85,14 @@ jobs:
 
     - name: Upload filtered jscpd report
       if: env.filtered_report_exists == 'true'
-      uses: actions/upload-artifact@v6
+      uses: actions/upload-artifact@v7
       with:
         name: filtered-jscpd-report
         path: ./filtered-jscpd-report.json
 
     - name: Generate PR comment
       if: env.filtered_report_exists == 'true'
-      uses: actions/github-script@v8
+      uses: actions/github-script@v9
       with:
         script: |
           const fs = require('fs');
@@ -119,7 +115,7 @@ jobs:
 
     - name: Upload comment data
       if: env.filtered_report_exists == 'true'
-      uses: actions/upload-artifact@v6
+      uses: actions/upload-artifact@v7
       with:
         name: comment
         path: ${{ runner.temp }}/comment.json

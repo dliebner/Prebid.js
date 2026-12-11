@@ -1,5 +1,6 @@
-import {deepAccess, getBidIdParameter, isFn, logError, isArray, parseSizesInput, isPlainObject} from '../../src/utils.js';
-import {getAdUnitSizes} from '../sizeUtils/sizeUtils.js';
+import { deepAccess, getBidIdParameter, isFn, logError, isArray, parseSizesInput, isPlainObject } from '../../src/utils.js';
+import { getAdUnitSizes } from '../sizeUtils/sizeUtils.js';
+import { getFrameLocationPart } from '../urlUtils/urlUtils.js';
 
 export function getBidFloor(bid, currency = 'USD') {
   if (!isFn(bid.getFloor)) {
@@ -41,7 +42,7 @@ export function isBidRequestValid(bid, requiredParams = ['pid', 'env']) {
 }
 
 export function buildRequests(validBidRequests, bidderRequest, endpoint) {
-  const {refererInfo = {}, gdprConsent = {}, uspConsent} = bidderRequest;
+  const { refererInfo = {}, gdprConsent = {}, uspConsent } = bidderRequest;
   const requests = validBidRequests.map(req => {
     const request = {};
     request.tmax = bidderRequest.timeout || 0;
@@ -55,7 +56,7 @@ export function buildRequests(validBidRequests, bidderRequest, endpoint) {
       page: refererInfo.page,
       location: refererInfo.location,
       domain: refererInfo.domain,
-      whost: window.location.host,
+      whost: getFrameLocationPart(refererInfo, 'host'),
       ref: refererInfo.ref,
       isAmp: refererInfo.isAmp
     };
@@ -101,14 +102,11 @@ export function buildRequests(validBidRequests, bidderRequest, endpoint) {
     url: endpoint + '/bid',
     data: JSON.stringify(requests),
     withCredentials: true,
-    bidderRequest,
-    options: {
-      contentType: 'application/json',
-    }
+    bidderRequest
   };
 }
 
-export function interpretResponse(serverResponse, {bidderRequest}) {
+export function interpretResponse(serverResponse, { bidderRequest }) {
   const response = [];
   if (!isArray(deepAccess(serverResponse, 'body.data'))) {
     return response;
@@ -143,11 +141,11 @@ export function getUserSyncs(syncOptions, serverResponses, gdprConsent = {}, usp
 
     pixels.forEach(pixel => {
       const [type, url] = pixel;
-      const sync = {type, url: `${url}&${usPrivacy}${gdprFlag}${gdprString}`};
+      const sync = { type, url: `${url}&${usPrivacy}${gdprFlag}${gdprString}` };
       if (type === 'iframe' && syncOptions.iframeEnabled) {
-        syncs.push(sync)
+        syncs.push(sync);
       } else if (type === 'image' && syncOptions.pixelEnabled) {
-        syncs.push(sync)
+        syncs.push(sync);
       }
     });
   }

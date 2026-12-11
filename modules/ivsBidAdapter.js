@@ -1,5 +1,5 @@
 import { ortbConverter } from '../libraries/ortbConverter/converter.js';
-import {deepAccess, deepSetValue, getBidIdParameter, logError} from '../src/utils.js';
+import { deepAccess, deepSetValue, getBidIdParameter, logError } from '../src/utils.js';
 import { registerBidder } from '../src/adapters/bidderFactory.js';
 import { VIDEO } from '../src/mediaTypes.js';
 import { INSTREAM } from '../src/video.js';
@@ -12,6 +12,7 @@ import { INSTREAM } from '../src/video.js';
  */
 
 const BIDDER_CODE = 'ivs';
+const ACP_ID = 3831; // Google Additional Consent provider ID
 const ENDPOINT_URL = 'https://a.ivstracker.net/prod/openrtb/2.5';
 
 export const converter = ortbConverter({
@@ -24,6 +25,7 @@ export const converter = ortbConverter({
 
 export const spec = {
   code: BIDDER_CODE,
+  acpId: ACP_ID,
   supportedMediaTypes: [VIDEO],
 
   /**
@@ -64,7 +66,7 @@ export const spec = {
    * @return {Object} Info describing the request to the server.
    */
   buildRequests: function(validBidRequests, bidderRequest) {
-    const data = converter.toORTB({ bidderRequest, validBidRequests, context: {mediaType: 'video'} });
+    const data = converter.toORTB({ bidderRequest, validBidRequests, context: { mediaType: 'video' } });
     deepSetValue(data.site, 'publisher.id', validBidRequests[0].params.publisherId);
 
     return {
@@ -87,6 +89,6 @@ export const spec = {
     if (!serverResponse.body) return;
     return converter.fromORTB({ response: serverResponse.body, request: bidRequest.data }).bids;
   },
-}
+};
 
 registerBidder(spec);
